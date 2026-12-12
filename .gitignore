@@ -1,0 +1,17 @@
+# .NET build & cache folders
+**/bin/
+**/obj/
+
+# Node / React Native
+node_modules/
+student-mobile/node_modules/
+student-mobile/.expo/
+
+# Local environment / runtime state
+*.user
+*.userosscache
+*.suo
+*.db
+*.sqlite
+src/HostelManagement.API/Data/greenview_state.json
+
