@@ -1,0 +1,15 @@
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\bin\Debug\net8.0\HostelManagement.Application.deps.json
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\bin\Debug\net8.0\HostelManagement.Application.dll
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\bin\Debug\net8.0\HostelManagement.Application.pdb
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\bin\Debug\net8.0\HostelManagement.Domain.dll
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\bin\Debug\net8.0\HostelManagement.Domain.pdb
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\HostelManagement.Application.csproj.AssemblyReference.cache
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\HostelManagement.Application.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\HostelManagement.Application.AssemblyInfoInputs.cache
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\HostelManagement.Application.AssemblyInfo.cs
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\HostelManagement.Application.csproj.CoreCompileInputs.cache
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\HostelMa.1D31076B.Up2Date
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\HostelManagement.Application.dll
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\refint\HostelManagement.Application.dll
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\HostelManagement.Application.pdb
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Application\obj\Debug\net8.0\ref\HostelManagement.Application.dll

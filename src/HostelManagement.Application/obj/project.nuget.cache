@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "K4tPvQknY4c=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\Nishtha Mathur\\OneDrive - UPES\\Desktop\\Green View\\src\\HostelManagement.Application\\HostelManagement.Application.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Nishtha Mathur\\.nuget\\packages\\fluentvalidation\\11.9.0\\fluentvalidation.11.9.0.nupkg.sha512",
+    "C:\\Users\\Nishtha Mathur\\.nuget\\packages\\fluentvalidation.dependencyinjectionextensions\\11.9.0\\fluentvalidation.dependencyinjectionextensions.11.9.0.nupkg.sha512",
+    "C:\\Users\\Nishtha Mathur\\.nuget\\packages\\microsoft.extensions.dependencyinjection.abstractions\\2.1.0\\microsoft.extensions.dependencyinjection.abstractions.2.1.0.nupkg.sha512"
+  ],
+  "logs": []
+}

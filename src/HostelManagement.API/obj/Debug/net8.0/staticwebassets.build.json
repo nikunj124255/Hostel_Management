@@ -1,0 +1,11 @@
+{
+  "Version": 1,
+  "Hash": "5ec1w6Ye3VLG9cd1jflMn0hwwsm05dVEVIu5DZ6hjtg=",
+  "Source": "HostelManagement.API",
+  "BasePath": "_content/HostelManagement.API",
+  "Mode": "Default",
+  "ManifestType": "Build",
+  "ReferencedProjectsConfiguration": [],
+  "DiscoveryPatterns": [],
+  "Assets": []
+}

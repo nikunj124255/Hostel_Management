@@ -1,0 +1,6 @@
+@HostelManagement.API_HostAddress = http://localhost:5157
+
+GET {{HostelManagement.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
