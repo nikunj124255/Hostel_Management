@@ -9,3 +9,4 @@ C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Domain\obj\Debug\net8.0\refint\HostelManagement.Domain.dll
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Domain\obj\Debug\net8.0\HostelManagement.Domain.pdb
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Domain\obj\Debug\net8.0\ref\HostelManagement.Domain.dll
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Domain\obj\Debug\net8.0\HostelManagement.Domain.sourcelink.json

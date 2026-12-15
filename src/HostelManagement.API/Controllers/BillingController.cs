@@ -44,6 +44,14 @@ public class BillingController : ControllerBase
         return Ok(invoices);
     }
 
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpGet("invoices")]
+    public async Task<ActionResult<List<RentInvoiceDto>>> GetAllInvoices()
+    {
+        var invoices = await _billingService.GetAllInvoicesAsync();
+        return Ok(invoices);
+    }
+
     [Authorize(Roles = "ADMIN")]
     [HttpPost("payments")]
     public async Task<ActionResult<PaymentDto>> RecordPayment([FromBody] RecordPaymentRequestDto request)
@@ -61,5 +69,13 @@ public class BillingController : ControllerBase
     {
         var summary = await _billingService.GetBillingSummaryAsync(buildingId);
         return Ok(summary);
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpGet("revenue-by-building")]
+    public async Task<ActionResult<CollectiveRevenueOverviewDto>> GetBuildingRevenueReport()
+    {
+        var report = await _billingService.GetBuildingRevenueReportAsync();
+        return Ok(report);
     }
 }

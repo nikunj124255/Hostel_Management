@@ -39,10 +39,13 @@ api.interceptors.response.use(
 
           originalRequest.headers.Authorization = `Bearer ${res.data.accessToken}`;
           return api(originalRequest);
+        } else {
+          localStorage.clear();
+          window.location.href = '/';
         }
       } catch (refreshErr) {
         localStorage.clear();
-        window.location.href = '/login';
+        window.location.href = '/';
       }
     }
     return Promise.reject(error);

@@ -466,8 +466,168 @@ public class InfrastructureService : IInfrastructureService
             building.RoomPhotos = dto.RoomPhotos.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
         }
 
+        if (dto.WardenName != null)
+        {
+            building.WardenName = string.IsNullOrWhiteSpace(dto.WardenName) ? null : dto.WardenName.Trim();
+        }
+
+        if (dto.WardenPhone != null)
+        {
+            building.WardenPhone = string.IsNullOrWhiteSpace(dto.WardenPhone) ? null : dto.WardenPhone.Trim();
+        }
+
+        if (dto.WardenEmail != null)
+        {
+            building.WardenEmail = string.IsNullOrWhiteSpace(dto.WardenEmail) ? null : dto.WardenEmail.Trim();
+        }
+
         await _dbContext.SaveChangesAsync();
         return MapToBuildingDto(building);
+    }
+
+    public async Task<BuildingDto> UpdateBuildingCapacityAsync(Guid buildingId, UpdateBuildingCapacityDto dto)
+    {
+        if (dto.TotalFloors < 1 || dto.TotalFloors > 20)
+            throw new ArgumentException("Floors must be between 1 and 20.");
+        if (dto.RoomsPerFloor < 1 || dto.RoomsPerFloor > 50)
+            throw new ArgumentException("Rooms per floor must be between 1 and 50.");
+        if (dto.BedsPerRoom < 1 || dto.BedsPerRoom > 6)
+            throw new ArgumentException("Beds per room must be between 1 and 6.");
+
+        var building = await _dbContext.Buildings
+            .Include(b => b.Floors)
+                .ThenInclude(f => f.Rooms)
+                    .ThenInclude(r => r.Beds)
+            .FirstOrDefaultAsync(b => b.Id == buildingId);
+
+        if (building == null)
+            throw new KeyNotFoundException("Building not found.");
+
+        bool isMainBoysHostel = string.Equals(building.Code, "BOYS-B01", StringComparison.OrdinalIgnoreCase);
+        int targetBlocks = isMainBoysHostel ? Math.Clamp(dto.TotalBlocks, 1, 4) : 1;
+
+        var allExistingBeds = building.Floors.SelectMany(f => f.Rooms).SelectMany(r => r.Beds).ToList();
+        if (allExistingBeds.Any(b => b.Status == BedStatus.OCCUPIED || b.CurrentStudentId != null))
+        {
+            throw new InvalidOperationException("Cannot restructure building capacity while students are currently assigned to beds in this building. Vacate beds first.");
+        }
+
+        // Preserve default room rent from existing rooms if any
+        decimal defaultRent = building.Floors
+            .SelectMany(f => f.Rooms)
+            .Select(r => r.MonthlyRent)
+            .FirstOrDefault(r => r > 0);
+        if (defaultRent <= 0) defaultRent = 180000m;
+
+        // Clear unoccupied beds, rooms, and floors cleanly
+        var existingRooms = building.Floors.SelectMany(f => f.Rooms).ToList();
+        if (allExistingBeds.Count > 0)
+            _dbContext.Beds.RemoveRange(allExistingBeds);
+        if (existingRooms.Count > 0)
+            _dbContext.Rooms.RemoveRange(existingRooms);
+        if (building.Floors.Count > 0)
+            _dbContext.Floors.RemoveRange(building.Floors);
+
+        building.TotalFloors = dto.TotalFloors;
+        building.TotalBlocks = targetBlocks;
+
+        string[] blockNames = { "A", "B", "C", "D" };
+        var roomType = dto.BedsPerRoom == 1
+            ? RoomType.AC_SINGLE
+            : dto.BedsPerRoom >= 3
+            ? RoomType.NON_AC_TRIPLE
+            : RoomType.NON_AC_DOUBLE;
+
+        for (int fNum = 1; fNum <= dto.TotalFloors; fNum++)
+        {
+            var floor = new Floor
+            {
+                BuildingId = building.Id,
+                FloorNumber = fNum,
+                FloorName = $"Floor {fNum}",
+                CreatedAt = DateTime.UtcNow
+            };
+            _dbContext.Floors.Add(floor);
+
+            for (int bIdx = 0; bIdx < targetBlocks; bIdx++)
+            {
+                var blockPrefix = targetBlocks > 1 ? $"{blockNames[bIdx]}-" : "";
+                var blockCodeSuffix = targetBlocks > 1 ? blockNames[bIdx] : "";
+
+                for (int rIdx = 1; rIdx <= dto.RoomsPerFloor; rIdx++)
+                {
+                    var numericRoom = $"{fNum}{rIdx:D2}";
+                    var roomNumber = $"{blockPrefix}{numericRoom}";
+                    var room = new Room
+                    {
+                        FloorId = floor.Id,
+                        RoomNumber = roomNumber,
+                        Capacity = dto.BedsPerRoom,
+                        RoomType = roomType,
+                        MonthlyRent = defaultRent,
+                        Status = RoomStatus.AVAILABLE,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    _dbContext.Rooms.Add(room);
+
+                    for (int bedIdx = 0; bedIdx < dto.BedsPerRoom; bedIdx++)
+                    {
+                        var bedLetter = ((char)('A' + bedIdx)).ToString();
+                        var bedCode = $"{building.Code}-{fNum:D2}-{blockCodeSuffix}{numericRoom}-{bedLetter}";
+                        _dbContext.Beds.Add(new Bed
+                        {
+                            RoomId = room.Id,
+                            BedNumber = $"Bed {bedLetter}",
+                            BedCode = bedCode,
+                            Status = BedStatus.AVAILABLE,
+                            CreatedAt = DateTime.UtcNow
+                        });
+                    }
+                }
+            }
+        }
+
+        await _dbContext.SaveChangesAsync();
+
+        var updated = await _dbContext.Buildings
+            .Include(b => b.Floors)
+                .ThenInclude(f => f.Rooms)
+                    .ThenInclude(r => r.Beds)
+            .FirstAsync(b => b.Id == buildingId);
+
+        return MapToBuildingDto(updated);
+    }
+
+    public async Task DeleteBuildingAsync(Guid buildingId)
+    {
+        var building = await _dbContext.Buildings
+            .Include(b => b.Floors)
+                .ThenInclude(f => f.Rooms)
+                    .ThenInclude(r => r.Beds)
+            .Include(b => b.SupervisorAssignments)
+            .FirstOrDefaultAsync(b => b.Id == buildingId);
+
+        if (building == null)
+            throw new KeyNotFoundException("Building not found.");
+
+        var allBeds = building.Floors.SelectMany(f => f.Rooms).SelectMany(r => r.Beds).ToList();
+        if (allBeds.Any(b => b.Status == BedStatus.OCCUPIED || b.CurrentStudentId != null))
+        {
+            throw new InvalidOperationException("Cannot delete building while students are assigned to its beds. Vacate students first.");
+        }
+
+        var allRooms = building.Floors.SelectMany(f => f.Rooms).ToList();
+        if (allBeds.Count > 0)
+            _dbContext.Beds.RemoveRange(allBeds);
+        if (allRooms.Count > 0)
+            _dbContext.Rooms.RemoveRange(allRooms);
+        if (building.Floors.Count > 0)
+            _dbContext.Floors.RemoveRange(building.Floors);
+        if (building.SupervisorAssignments.Count > 0)
+            _dbContext.SupervisorBuildings.RemoveRange(building.SupervisorAssignments);
+
+        _dbContext.Buildings.Remove(building);
+        await _dbContext.SaveChangesAsync();
     }
 
     private BuildingDto MapToBuildingDto(Building building)
@@ -480,6 +640,23 @@ public class InfrastructureService : IInfrastructureService
         int availableBeds = allBeds.Count(b => b.Status == BedStatus.AVAILABLE);
         int maintenanceBeds = allBeds.Count(b => b.Status == BedStatus.MAINTENANCE);
         double percentage = totalBeds > 0 ? Math.Round((double)occupiedBeds / totalBeds * 100, 1) : 0.0;
+
+        var assignedWardenName = building.WardenName;
+        var assignedWardenPhone = building.WardenPhone;
+        var assignedWardenEmail = building.WardenEmail;
+        if (string.IsNullOrWhiteSpace(assignedWardenName))
+        {
+            var wardenLink = _dbContext.SupervisorBuildings
+                .Where(sb => sb.BuildingId == building.Id)
+                .Join(_dbContext.Users, sb => sb.SupervisorUserId, u => u.Id, (sb, u) => u)
+                .FirstOrDefault(u => u.UserRole == Domain.Enums.UserRole.WARDEN && u.IsActive);
+            if (wardenLink != null)
+            {
+                assignedWardenName = $"{wardenLink.FirstName} {wardenLink.LastName}".Trim();
+                assignedWardenPhone ??= wardenLink.PhoneNumber;
+                assignedWardenEmail ??= wardenLink.Email;
+            }
+        }
 
         return new BuildingDto(
             building.Id,
@@ -497,7 +674,11 @@ public class InfrastructureService : IInfrastructureService
             building.BuildingType,
             building.HasMess,
             building.PhotoUrl,
-            building.RoomPhotos
+            building.RoomPhotos,
+            assignedWardenName,
+            assignedWardenPhone,
+            assignedWardenEmail,
+            building.TotalBlocks > 0 ? building.TotalBlocks : 1
         );
     }
 }

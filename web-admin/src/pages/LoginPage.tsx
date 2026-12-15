@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { AuthResponse } from '../types';
-import { ShieldCheck, Lock, Mail, ArrowRight, GraduationCap } from 'lucide-react';
+import { ShieldCheck, Lock, Mail, ArrowRight, GraduationCap, Eye, EyeOff } from 'lucide-react';
+import { LanguageTogglePill, useLanguage } from '../i18n/LanguageContext';
 
 interface StudentAssistItem {
   studentCode: string;
@@ -15,8 +16,10 @@ interface LoginPageProps {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
+  const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [studentAssist, setStudentAssist] = useState<StudentAssistItem[]>([]);
@@ -82,6 +85,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           color: '#111827',
         }}
       >
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '-10px' }}>
+          <LanguageTogglePill compact />
+        </div>
+
         <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
           <div
             style={{
@@ -99,10 +106,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             <ShieldCheck size={28} />
           </div>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 800, marginTop: '6px', color: '#111827' }}>
-            Green View Hostel Portal
+            {t('brand.title')}
           </h2>
           <span style={{ fontSize: '0.85rem', color: '#6b7280' }}>
-            Sign in to Hostel Admin or Student Portal
+            {t('login.subtitle')}
           </span>
         </div>
 
@@ -123,7 +130,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#374151' }}>Email Address</label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#374151' }}>{t('login.email')}</label>
             <div
               style={{
                 display: 'flex',
@@ -155,7 +162,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#374151' }}>Password</label>
+            <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#374151' }}>{t('login.password')}</label>
             <div
               style={{
                 display: 'flex',
@@ -169,7 +176,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             >
               <Lock size={18} color="#6b7280" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -183,6 +190,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   fontSize: '0.9rem',
                 }}
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                title={showPassword ? 'Hide password' : 'Show password'}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: '2px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#6b7280',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </div>
           </div>
 
@@ -192,7 +218,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             className="btn btn-primary"
             style={{ justifyContent: 'center', padding: '12px', marginTop: '4px' }}
           >
-            {loading ? 'Authenticating...' : <>Sign In <ArrowRight size={16} /></>}
+            {loading ? t('login.authenticating') : <>{t('common.signIn')} <ArrowRight size={16} /></>}
           </button>
         </form>
 
@@ -208,7 +234,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#6b7280', textAlign: 'center' }}>
-              Admin &amp; Staff Login Assist
+              {t('login.staffAssist')}
             </span>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
@@ -242,7 +268,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#1d4ed8' }}>
-              <GraduationCap size={15} /> Student Portal Login Assist
+              <GraduationCap size={15} /> {t('login.studentAssist')}
             </div>
             {studentAssist.length === 0 ? (
               <div style={{ fontSize: '0.74rem', color: '#475569', textAlign: 'center' }}>

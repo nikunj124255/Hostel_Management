@@ -36,6 +36,41 @@ public class BedAllocationService : IBedAllocationService
 
         try
         {
+            var bed = await _dbContext.Beds
+                .Include(b => b.Room)
+                    .ThenInclude(r => r.Floor)
+                        .ThenInclude(f => f.Building)
+                .FirstOrDefaultAsync(b => b.Id == request.BedId);
+            if (bed == null)
+                throw new KeyNotFoundException("Bed not found.");
+
+            if (bed.Status != BedStatus.AVAILABLE)
+                throw new InvalidOperationException($"Bed {bed.BedCode} is currently {bed.Status} and cannot be assigned.");
+
+            if (bed.CurrentStudentId != null)
+                throw new InvalidOperationException($"Bed {bed.BedCode} is already occupied by another student.");
+
+            var additionalBedIds = (request.AdditionalBedIds ?? new List<Guid>())
+                .Where(id => id != Guid.Empty && id != bed.Id)
+                .Distinct()
+                .ToList();
+            var additionalBeds = new List<Bed>();
+            if (additionalBedIds.Count > 0)
+            {
+                additionalBeds = await _dbContext.Beds
+                    .Where(b => additionalBedIds.Contains(b.Id))
+                    .ToListAsync();
+                if (additionalBeds.Count != additionalBedIds.Count)
+                    throw new KeyNotFoundException("One or more additional beds were not found.");
+                foreach (var addBed in additionalBeds)
+                {
+                    if (addBed.RoomId != bed.RoomId)
+                        throw new InvalidOperationException($"Additional bed {addBed.BedCode} must belong to the same room.");
+                    if (addBed.Status != BedStatus.AVAILABLE || addBed.CurrentStudentId != null)
+                        throw new InvalidOperationException($"Bed {addBed.BedCode} is already occupied or unavailable.");
+                }
+            }
+
             Student? student = null;
             if (request.StudentId.HasValue && request.StudentId.Value != Guid.Empty)
             {
@@ -48,7 +83,7 @@ public class BedAllocationService : IBedAllocationService
 
                 if (string.IsNullOrWhiteSpace(student.RollNumber) || !student.RollNumber.StartsWith("GV", StringComparison.OrdinalIgnoreCase))
                 {
-                    student.RollNumber = await GenerateUniqueGvIdAsync();
+                    student.RollNumber = await GenerateUniqueGvIdAsync(bed);
                 }
             }
             else
@@ -56,7 +91,7 @@ public class BedAllocationService : IBedAllocationService
                 if (string.IsNullOrWhiteSpace(request.StudentName))
                     throw new ArgumentException("Student name or an existing StudentId is required.");
 
-                var gvId = await GenerateUniqueGvIdAsync();
+                var gvId = await GenerateUniqueGvIdAsync(bed);
                 var nameParts = request.StudentName.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
                 var firstName = nameParts.Length > 0 ? nameParts[0] : request.StudentName.Trim();
                 var lastName = nameParts.Length > 1 ? nameParts[1] : "";
@@ -64,6 +99,7 @@ public class BedAllocationService : IBedAllocationService
                     ? $"{gvId.ToLowerInvariant()}@greenview.com"
                     : request.StudentEmail.Trim();
 
+                var randomPassword = GenerateRandomStudentPassword();
                 var newUser = new ApplicationUser
                 {
                     UserName = email,
@@ -71,11 +107,11 @@ public class BedAllocationService : IBedAllocationService
                     FirstName = firstName,
                     LastName = lastName,
                     UserRole = UserRole.STUDENT,
-                    IsActive = true,
+                    IsActive = false,
                     CreatedAt = DateTime.UtcNow
                 };
 
-                var createResult = await _userManager.CreateAsync(newUser, "Student@123456");
+                var createResult = await _userManager.CreateAsync(newUser, randomPassword);
                 if (!createResult.Succeeded)
                 {
                     var errors = string.Join(", ", createResult.Errors.Select(e => e.Description));
@@ -99,7 +135,9 @@ public class BedAllocationService : IBedAllocationService
                     PhotoUrl = request.PhotoUrl,
                     Course = request.Course ?? string.Empty,
                     AdmissionDate = DateTime.UtcNow,
-                    Status = StudentStatus.ACTIVE
+                    Status = StudentStatus.ACTIVE,
+                    PortalPassword = randomPassword,
+                    PortalRequestStatus = "NONE"
                 };
                 _dbContext.Students.Add(student);
             }
@@ -107,23 +145,19 @@ public class BedAllocationService : IBedAllocationService
             if (student.AssignedBedId != null)
                 throw new InvalidOperationException($"Student is already assigned to bed code {student.AssignedBed?.BedCode}. Use Transfer endpoint instead.");
 
-            var bed = await _dbContext.Beds.FirstOrDefaultAsync(b => b.Id == request.BedId);
-            if (bed == null)
-                throw new KeyNotFoundException("Bed not found.");
-
-            if (bed.Status != BedStatus.AVAILABLE)
-                throw new InvalidOperationException($"Bed {bed.BedCode} is currently {bed.Status} and cannot be assigned.");
-
-            if (bed.CurrentStudentId != null)
-                throw new InvalidOperationException($"Bed {bed.BedCode} is already occupied by another student.");
-
             // Mutate state inside transaction
             bed.Status = BedStatus.OCCUPIED;
             bed.CurrentStudentId = student.Id;
+            foreach (var addBed in additionalBeds)
+            {
+                addBed.Status = BedStatus.OCCUPIED;
+                addBed.CurrentStudentId = student.Id;
+            }
 
             student.AssignedBedId = bed.Id;
             student.Status = StudentStatus.ACTIVE;
 
+            var (sessionLabel, contractStart, contractEnd) = GetSessionDates(DateTime.UtcNow);
             var assignment = new RoomAssignment
             {
                 BedId = bed.Id,
@@ -132,6 +166,9 @@ public class BedAllocationService : IBedAllocationService
                 MonthlyRentAmount = request.MonthlyRentAmount,
                 AssignmentType = AssignmentType.INITIAL,
                 Remarks = request.Remarks ?? "Initial bed allocation",
+                SessionLabel = sessionLabel,
+                ContractStartDate = contractStart,
+                ContractEndDate = contractEnd,
                 AssignedByUserId = assignedByUserId,
                 CreatedAt = DateTime.UtcNow
             };
@@ -166,10 +203,14 @@ public class BedAllocationService : IBedAllocationService
             var user = await _userManager.FindByIdAsync(student.UserId.ToString());
             var studentName = user != null ? $"{user.FirstName} {user.LastName}" : student.RollNumber;
 
+            var assignedBedCodeDisplay = additionalBeds.Count > 0
+                ? $"{bed.BedCode} (Whole Room: {bed.BedNumber} + {string.Join(", ", additionalBeds.Select(ab => ab.BedNumber))})"
+                : bed.BedCode;
+
             return new RoomAssignmentDto(
                 assignment.Id,
                 bed.Id,
-                bed.BedCode,
+                assignedBedCodeDisplay,
                 student.Id,
                 studentName,
                 assignment.AssignedDate,
@@ -206,7 +247,11 @@ public class BedAllocationService : IBedAllocationService
                 throw new KeyNotFoundException("Student not found.");
 
             var currentBed = await _dbContext.Beds.FirstOrDefaultAsync(b => b.Id == student.AssignedBedId);
-            var targetBed = await _dbContext.Beds.FirstOrDefaultAsync(b => b.Id == request.NewBedId);
+            var targetBed = await _dbContext.Beds
+                .Include(b => b.Room)
+                    .ThenInclude(r => r.Floor)
+                        .ThenInclude(f => f.Building)
+                .FirstOrDefaultAsync(b => b.Id == request.NewBedId);
 
             if (targetBed == null)
                 throw new KeyNotFoundException("Target bed not found.");
@@ -214,13 +259,19 @@ public class BedAllocationService : IBedAllocationService
             if (targetBed.Status != BedStatus.AVAILABLE || targetBed.CurrentStudentId != null)
                 throw new InvalidOperationException($"Target bed {targetBed.BedCode} is not available.");
 
-            // Vacate old bed if exists
+            RoomAssignment? previousAssignment = null;
+            // Vacate old bed(s) if exists (supports whole-room multi-bed assignments)
+            var previousBeds = await _dbContext.Beds
+                .Where(b => b.CurrentStudentId == student.Id || (currentBed != null && b.Id == currentBed.Id))
+                .ToListAsync();
+            foreach (var oldBed in previousBeds)
+            {
+                oldBed.Status = BedStatus.AVAILABLE;
+                oldBed.CurrentStudentId = null;
+            }
             if (currentBed != null)
             {
-                currentBed.Status = BedStatus.AVAILABLE;
-                currentBed.CurrentStudentId = null;
-
-                var previousAssignment = await _dbContext.RoomAssignments
+                previousAssignment = await _dbContext.RoomAssignments
                     .Where(a => a.StudentId == student.Id && a.BedId == currentBed.Id && a.VacatedDate == null)
                     .FirstOrDefaultAsync();
 
@@ -235,18 +286,47 @@ public class BedAllocationService : IBedAllocationService
             targetBed.CurrentStudentId = student.Id;
             student.AssignedBedId = targetBed.Id;
 
-            // Fetch target bed room rent
-            var targetRoom = await _dbContext.Rooms.FirstOrDefaultAsync(r => r.Id == targetBed.RoomId);
-            decimal rent = targetRoom?.MonthlyRent ?? 0;
+            if (request.UpdateStudentCode)
+            {
+                student.RollNumber = await GenerateUniqueGvIdAsync(targetBed);
+            }
+
+            // Preserve contract cycle & apply optional upgrade/downgrade fee adjustment
+            var (defSession, defStart, defEnd) = GetSessionDates(DateTime.UtcNow);
+            decimal baseContractRent = previousAssignment != null && previousAssignment.MonthlyRentAmount > 0
+                ? previousAssignment.MonthlyRentAmount
+                : (targetBed.Room?.MonthlyRent ?? 180000m);
+            decimal newContractFee = Math.Max(0m, baseContractRent + request.FeeAdjustment);
+
+            if (request.FeeAdjustment > 0)
+            {
+                var now = DateTime.UtcNow;
+                _dbContext.RentInvoices.Add(new RentInvoice
+                {
+                    StudentId = student.Id,
+                    BedId = targetBed.Id,
+                    BillingMonth = now.Month,
+                    BillingYear = now.Year,
+                    TotalAmount = request.FeeAdjustment,
+                    PaidAmount = 0m,
+                    DueDate = now.AddDays(5),
+                    Status = InvoiceStatus.PENDING,
+                    InvoiceNumber = $"INV-ADJ-{now:yyyyMM}-{student.RollNumber}-{Guid.NewGuid().ToString()[..4].ToUpper()}",
+                    CreatedAt = now
+                });
+            }
 
             var newAssignment = new RoomAssignment
             {
                 BedId = targetBed.Id,
                 StudentId = student.Id,
                 AssignedDate = DateTime.UtcNow,
-                MonthlyRentAmount = rent,
+                MonthlyRentAmount = newContractFee,
                 AssignmentType = AssignmentType.TRANSFER,
                 Remarks = request.Remarks,
+                SessionLabel = previousAssignment?.SessionLabel ?? defSession,
+                ContractStartDate = previousAssignment?.ContractStartDate ?? defStart,
+                ContractEndDate = previousAssignment?.ContractEndDate ?? defEnd,
                 AssignedByUserId = processedByUserId,
                 CreatedAt = DateTime.UtcNow
             };
@@ -268,7 +348,8 @@ public class BedAllocationService : IBedAllocationService
                 newAssignment.VacatedDate,
                 newAssignment.MonthlyRentAmount,
                 newAssignment.AssignmentType.ToString(),
-                newAssignment.Remarks
+                newAssignment.Remarks,
+                student.RollNumber
             );
         }
         catch
@@ -294,11 +375,13 @@ public class BedAllocationService : IBedAllocationService
             if (student.AssignedBedId == null)
                 throw new InvalidOperationException("Student has no active bed assignment.");
 
-            var currentBed = await _dbContext.Beds.FirstOrDefaultAsync(b => b.Id == student.AssignedBedId);
-            if (currentBed != null)
+            var occupiedBeds = await _dbContext.Beds
+                .Where(b => b.CurrentStudentId == student.Id || b.Id == student.AssignedBedId)
+                .ToListAsync();
+            foreach (var occupiedBed in occupiedBeds)
             {
-                currentBed.Status = BedStatus.AVAILABLE;
-                currentBed.CurrentStudentId = null;
+                occupiedBed.Status = BedStatus.AVAILABLE;
+                occupiedBed.CurrentStudentId = null;
             }
 
             student.AssignedBedId = null;
@@ -312,6 +395,14 @@ public class BedAllocationService : IBedAllocationService
             {
                 activeAssignment.VacatedDate = DateTime.UtcNow;
                 activeAssignment.Remarks += $" | Vacated: {request.Remarks}";
+            }
+
+            // Deactivate portal access when leaving Green View
+            var user = await _userManager.FindByIdAsync(student.UserId.ToString());
+            if (user != null)
+            {
+                user.IsActive = false;
+                await _userManager.UpdateAsync(user);
             }
 
             await _dbContext.SaveChangesAsync();
@@ -420,15 +511,346 @@ public class BedAllocationService : IBedAllocationService
         );
     }
 
-    private async Task<string> GenerateUniqueGvIdAsync()
+    public async Task<StudentSummaryDto> UpdateStudentDetailsAsync(Guid studentId, UpdateStudentDetailsDto dto)
     {
-        var year = DateTime.UtcNow.Year;
+        var s = await _dbContext.Students
+            .Include(x => x.AssignedBed)
+            .FirstOrDefaultAsync(x => x.Id == studentId);
+
+        if (s == null)
+            throw new KeyNotFoundException("Student not found.");
+
+        var user = await _userManager.FindByIdAsync(s.UserId.ToString());
+        if (user == null)
+            throw new KeyNotFoundException("Student user account not found.");
+
+        if (!string.IsNullOrWhiteSpace(dto.FullName))
+        {
+            var parts = dto.FullName.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            user.FirstName = parts.Length > 0 ? parts[0] : dto.FullName.Trim();
+            user.LastName = parts.Length > 1 ? parts[1] : "";
+        }
+
+        if (!string.IsNullOrWhiteSpace(dto.Email))
+        {
+            var trimmedEmail = dto.Email.Trim();
+            if (!string.Equals(user.Email, trimmedEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                var existing = await _userManager.FindByEmailAsync(trimmedEmail);
+                if (existing != null && existing.Id != user.Id)
+                    throw new InvalidOperationException("Another account already uses that email.");
+
+                user.Email = trimmedEmail;
+                user.UserName = trimmedEmail;
+                user.NormalizedEmail = trimmedEmail.ToUpperInvariant();
+                user.NormalizedUserName = trimmedEmail.ToUpperInvariant();
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(dto.StudentCode))
+        {
+            var trimmedCode = dto.StudentCode.Trim().ToUpperInvariant();
+            var codeUsed = await _dbContext.Students.AnyAsync(x => x.Id != s.Id && x.RollNumber == trimmedCode);
+            if (codeUsed)
+                throw new InvalidOperationException("Another student already uses that GV Student ID.");
+            s.RollNumber = trimmedCode;
+        }
+
+        s.EmergencyContactPhone = dto.Phone?.Trim() ?? string.Empty;
+        s.DateOfBirth = dto.DateOfBirth;
+        s.BloodGroup = dto.BloodGroup?.Trim() ?? string.Empty;
+        s.FatherName = dto.FatherName?.Trim() ?? string.Empty;
+        s.FatherPhone = dto.FatherPhone?.Trim() ?? string.Empty;
+        s.MotherName = dto.MotherName?.Trim() ?? string.Empty;
+        s.MotherPhone = dto.MotherPhone?.Trim() ?? string.Empty;
+        s.EmergencyContactName = !string.IsNullOrWhiteSpace(s.FatherName) ? s.FatherName : s.MotherName;
+        s.GuardianPhone = !string.IsNullOrWhiteSpace(s.FatherPhone) ? s.FatherPhone : s.MotherPhone;
+
+        await _userManager.UpdateAsync(user);
+        await _dbContext.SaveChangesAsync();
+
+        var fullName = $"{user.FirstName} {user.LastName}".Trim();
+        return new StudentSummaryDto(
+            s.Id,
+            s.RollNumber,
+            fullName,
+            user.Email ?? string.Empty,
+            s.AssignedBedId,
+            s.AssignedBed?.BedCode,
+            s.EmergencyContactPhone,
+            s.DateOfBirth,
+            s.BloodGroup,
+            s.FatherName,
+            s.FatherPhone,
+            s.MotherName,
+            s.MotherPhone,
+            s.PhotoUrl
+        );
+    }
+
+    private static (string SessionLabel, DateTime Start, DateTime End) GetSessionDates(DateTime reference)
+    {
+        int startYear = reference.Month >= 6 ? reference.Year : reference.Year - 1;
+        int endYear = startYear + 1;
+        return (
+            $"{startYear}-{endYear}",
+            new DateTime(startYear, 8, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(endYear, 5, 31, 23, 59, 59, DateTimeKind.Utc)
+        );
+    }
+
+    private static (DateTime Start, DateTime End) ParseSessionDates(string sessionLabel)
+    {
+        var parts = (sessionLabel ?? "").Split('-', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2 && int.TryParse(parts[0], out int sy) && int.TryParse(parts[1], out int ey))
+        {
+            return (
+                new DateTime(sy, 8, 1, 0, 0, 0, DateTimeKind.Utc),
+                new DateTime(ey, 5, 31, 23, 59, 59, DateTimeKind.Utc)
+            );
+        }
+        var def = GetSessionDates(DateTime.UtcNow);
+        return (def.Start, def.End);
+    }
+
+    public async Task<List<ContractCycleDto>> GetContractCyclesAsync(string? sessionLabel = null)
+    {
+        var activeAssignments = await _dbContext.RoomAssignments
+            .Include(a => a.Bed)
+                .ThenInclude(b => b.Room)
+                    .ThenInclude(r => r.Floor)
+                        .ThenInclude(f => f.Building)
+            .Include(a => a.Student)
+                .ThenInclude(s => s.Invoices)
+            .Where(a => a.VacatedDate == null && a.Student.AssignedBedId != null)
+            .OrderBy(a => a.ContractEndDate)
+            .ToListAsync();
+
+        if (!string.IsNullOrWhiteSpace(sessionLabel))
+        {
+            activeAssignments = activeAssignments
+                .Where(a => string.Equals(a.SessionLabel, sessionLabel.Trim(), StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        var now = DateTime.UtcNow;
+        var result = new List<ContractCycleDto>();
+
+        foreach (var a in activeAssignments)
+        {
+            var user = await _userManager.FindByIdAsync(a.Student.UserId.ToString());
+            var studentName = user != null ? $"{user.FirstName} {user.LastName}".Trim() : a.Student.RollNumber;
+            var totalBilled = a.Student.Invoices.Sum(i => i.TotalAmount);
+            var totalPaid = a.Student.Invoices.Sum(i => i.PaidAmount);
+            var remainingDue = Math.Max(0m, totalBilled - totalPaid);
+            int daysRemaining = (int)Math.Ceiling((a.ContractEndDate - now).TotalDays);
+            string status = daysRemaining < 0
+                ? "EXPIRED"
+                : daysRemaining <= 45
+                ? "EXPIRING_SOON"
+                : "ACTIVE";
+
+            result.Add(new ContractCycleDto(
+                a.Id,
+                a.StudentId,
+                studentName,
+                a.Student.RollNumber,
+                a.Bed.BedCode,
+                a.Bed.Room?.Floor?.Building?.Name ?? "",
+                string.IsNullOrWhiteSpace(a.SessionLabel) ? "2026-2027" : a.SessionLabel,
+                a.ContractStartDate,
+                a.ContractEndDate,
+                daysRemaining,
+                a.MonthlyRentAmount,
+                totalPaid,
+                remainingDue,
+                status
+            ));
+        }
+
+        return result;
+    }
+
+    public async Task<RoomAssignmentDto> RenewContractAsync(RenewContractRequestDto request, Guid processedByUserId)
+    {
+        if (request.BookingDepositAmount < 10000m)
+            throw new InvalidOperationException("Minimum ₹10,000 booking deposit must be paid to reserve and confirm the bed for the next session.");
+
+        if (request.ContractFee > 0 && request.BookingDepositAmount > request.ContractFee)
+            throw new InvalidOperationException($"Booking deposit cannot exceed the contract fee (₹{request.ContractFee:N0}).");
+
+        using var transaction = await BeginTransactionIfSupportedAsync();
+
+        try
+        {
+            var student = await _dbContext.Students
+                .Include(s => s.AssignedBed)
+                .FirstOrDefaultAsync(s => s.Id == request.StudentId);
+
+            if (student == null)
+                throw new KeyNotFoundException("Student not found.");
+
+            var targetBedId = request.NewBedId.HasValue && request.NewBedId.Value != Guid.Empty
+                ? request.NewBedId.Value
+                : student.AssignedBedId ?? throw new InvalidOperationException("Student has no current bed and no new bed was selected.");
+
+            var currentBed = student.AssignedBedId.HasValue
+                ? await _dbContext.Beds.FirstOrDefaultAsync(b => b.Id == student.AssignedBedId.Value)
+                : null;
+
+            var targetBed = await _dbContext.Beds
+                .Include(b => b.Room)
+                    .ThenInclude(r => r.Floor)
+                        .ThenInclude(f => f.Building)
+                .FirstOrDefaultAsync(b => b.Id == targetBedId);
+
+            if (targetBed == null)
+                throw new KeyNotFoundException("Target bed not found.");
+
+            bool shiftingBed = currentBed == null || currentBed.Id != targetBed.Id;
+            if (shiftingBed && (targetBed.Status != BedStatus.AVAILABLE || targetBed.CurrentStudentId != null))
+                throw new InvalidOperationException($"Target bed {targetBed.BedCode} is not available.");
+
+            var activeAssignment = await _dbContext.RoomAssignments
+                .Where(a => a.StudentId == student.Id && a.VacatedDate == null)
+                .FirstOrDefaultAsync();
+            if (activeAssignment != null)
+            {
+                activeAssignment.VacatedDate = DateTime.UtcNow;
+                activeAssignment.Remarks += $" | Renewed to {request.SessionLabel}";
+            }
+
+            if (shiftingBed)
+            {
+                if (currentBed != null)
+                {
+                    currentBed.Status = BedStatus.AVAILABLE;
+                    currentBed.CurrentStudentId = null;
+                }
+                targetBed.Status = BedStatus.OCCUPIED;
+                targetBed.CurrentStudentId = student.Id;
+                student.AssignedBedId = targetBed.Id;
+                student.RollNumber = await GenerateUniqueGvIdAsync(targetBed);
+            }
+
+            var now = DateTime.UtcNow;
+            var receiptNumber = $"REC-{now:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
+            Enum.TryParse<PaymentMode>(request.PaymentMode, true, out var pMode);
+
+            var (startDate, endDate) = ParseSessionDates(request.SessionLabel);
+            var newAssignment = new RoomAssignment
+            {
+                BedId = targetBed.Id,
+                StudentId = student.Id,
+                AssignedDate = now,
+                MonthlyRentAmount = request.ContractFee,
+                AssignmentType = shiftingBed ? AssignmentType.TRANSFER : AssignmentType.RENEWAL,
+                Remarks = request.Remarks ?? $"Reserved & Confirmed ({request.SessionLabel}: 1 Aug – 31 May) • Deposit ₹{request.BookingDepositAmount:N0} ({receiptNumber})",
+                SessionLabel = request.SessionLabel,
+                ContractStartDate = startDate,
+                ContractEndDate = endDate,
+                AssignedByUserId = processedByUserId,
+                CreatedAt = now
+            };
+            _dbContext.RoomAssignments.Add(newAssignment);
+
+            if (request.ContractFee > 0)
+            {
+                var renewalInvoice = new RentInvoice
+                {
+                    StudentId = student.Id,
+                    BedId = targetBed.Id,
+                    BillingMonth = 8,
+                    BillingYear = startDate.Year,
+                    TotalAmount = request.ContractFee,
+                    PaidAmount = request.BookingDepositAmount,
+                    DueDate = startDate.AddDays(5),
+                    Status = request.BookingDepositAmount >= request.ContractFee ? InvoiceStatus.PAID : InvoiceStatus.PARTIALLY_PAID,
+                    InvoiceNumber = $"INV-{request.SessionLabel.Replace("-", "")}-{student.RollNumber}-{Guid.NewGuid().ToString()[..4].ToUpper()}",
+                    CreatedAt = now
+                };
+                _dbContext.RentInvoices.Add(renewalInvoice);
+
+                _dbContext.Payments.Add(new Payment
+                {
+                    RentInvoiceId = renewalInvoice.Id,
+                    Amount = request.BookingDepositAmount,
+                    PaymentDate = now,
+                    PaymentMode = pMode,
+                    TransactionReference = string.IsNullOrWhiteSpace(request.TransactionReference)
+                        ? $"{pMode}-BOOKING-{now:yyyyMMdd}"
+                        : request.TransactionReference.Trim(),
+                    ReceiptNumber = receiptNumber,
+                    ProcessedByUserId = processedByUserId,
+                    CreatedAt = now
+                });
+            }
+
+            await _dbContext.SaveChangesAsync();
+            if (transaction != null) await transaction.CommitAsync();
+
+            var user = await _userManager.FindByIdAsync(student.UserId.ToString());
+            var studentName = user != null ? $"{user.FirstName} {user.LastName}" : student.RollNumber;
+
+            return new RoomAssignmentDto(
+                newAssignment.Id,
+                targetBed.Id,
+                targetBed.BedCode,
+                student.Id,
+                studentName,
+                newAssignment.AssignedDate,
+                newAssignment.VacatedDate,
+                newAssignment.MonthlyRentAmount,
+                newAssignment.AssignmentType.ToString(),
+                newAssignment.Remarks,
+                student.RollNumber
+            );
+        }
+        catch
+        {
+            if (transaction != null) await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    private static string GenerateRandomStudentPassword()
+    {
+        const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+        const string lower = "abcdefghjkmnpqrstuvwxyz";
+        const string digits = "23456789";
+        var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(8);
+        return $"GV@{upper[bytes[0] % upper.Length]}{lower[bytes[1] % lower.Length]}{digits[bytes[2] % digits.Length]}{upper[bytes[3] % upper.Length]}{lower[bytes[4] % lower.Length]}{digits[bytes[5] % digits.Length]}{lower[bytes[6] % lower.Length]}{digits[bytes[7] % digits.Length]}";
+    }
+
+    private async Task<string> GenerateUniqueGvIdAsync(Bed? bed = null)
+    {
         var existingCodes = await _dbContext.Students
             .Where(s => s.RollNumber.StartsWith("GV"))
             .Select(s => s.RollNumber)
             .ToListAsync();
 
         var existingSet = new HashSet<string>(existingCodes, StringComparer.OrdinalIgnoreCase);
+
+        if (bed?.Room?.Floor?.Building != null)
+        {
+            var bCode = bed.Room.Floor.Building.Code.Trim().ToUpperInvariant();
+            var roomPart = bed.Room.RoomNumber.Trim().ToUpperInvariant();
+            var bedSuffix = (bed.BedCode.Split('-').LastOrDefault() ?? "A").Trim().ToUpperInvariant();
+            var baseId = $"GV-{bCode}-{roomPart}-{bedSuffix}";
+            if (!existingSet.Contains(baseId))
+                return baseId;
+
+            int suffixNum = 2;
+            while (true)
+            {
+                var candidate = $"{baseId}-{suffixNum}";
+                if (!existingSet.Contains(candidate))
+                    return candidate;
+                suffixNum++;
+            }
+        }
+
+        var year = DateTime.UtcNow.Year;
         int sequence = existingCodes.Count + 1;
 
         while (true)

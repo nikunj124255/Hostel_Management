@@ -42,3 +42,30 @@ public record BillingSummaryDto(
     int PaidInvoicesCount,
     int OverdueInvoicesCount
 );
+
+public record BuildingRevenueItemDto(
+    Guid BuildingId,
+    string BuildingName,
+    string BuildingCode,
+    string BuildingType,
+    int OccupiedBeds,
+    int TotalBeds,
+    decimal TotalBilled,
+    decimal CollectedRevenue,
+    decimal PendingRevenue,
+    decimal OverdueRevenue,
+    double CollectionPercentage,
+    int InvoiceCount,
+    int PaymentCount
+);
+
+public record CollectiveRevenueOverviewDto(
+    int TotalBuildings,
+    int ActiveRevenueBuildings,
+    decimal TotalBilled,
+    decimal TotalCollected,
+    decimal TotalPending,
+    decimal TotalOverdue,
+    double CollectionPercentage,
+    List<BuildingRevenueItemDto> Buildings
+);

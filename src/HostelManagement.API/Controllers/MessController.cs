@@ -159,7 +159,7 @@ public class MessController : ControllerBase
         });
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,MESS_INCHARGE")]
     [HttpPut("menu/{dayNumber:int}")]
     public ActionResult UpdateDayMenu(int dayNumber, [FromBody] UpdateMessDayRequest request)
     {

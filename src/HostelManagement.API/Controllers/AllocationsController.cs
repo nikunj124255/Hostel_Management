@@ -52,7 +52,7 @@ public class AllocationsController : ControllerBase
         return Ok(new { message = "Bed vacated successfully." });
     }
 
-    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR,WARDEN")]
     [HttpGet("students")]
     public async Task<ActionResult<List<StudentSummaryDto>>> GetStudents()
     {
@@ -68,11 +68,38 @@ public class AllocationsController : ControllerBase
         return Ok(updated);
     }
 
+    [Authorize(Roles = "ADMIN")]
+    [HttpPut("students/{studentId}")]
+    public async Task<ActionResult<StudentSummaryDto>> UpdateStudentDetails(Guid studentId, [FromBody] UpdateStudentDetailsDto dto)
+    {
+        var updated = await _allocationService.UpdateStudentDetailsAsync(studentId, dto);
+        return Ok(updated);
+    }
+
     [Authorize]
     [HttpGet("student/{studentId}/history")]
     public async Task<ActionResult<List<RoomAssignmentDto>>> GetStudentHistory(Guid studentId)
     {
         var history = await _allocationService.GetStudentAssignmentHistoryAsync(studentId);
         return Ok(history);
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR,WARDEN")]
+    [HttpGet("contracts")]
+    public async Task<ActionResult<List<ContractCycleDto>>> GetContractCycles([FromQuery] string? session = null)
+    {
+        var contracts = await _allocationService.GetContractCyclesAsync(session);
+        return Ok(contracts);
+    }
+
+    [Authorize(Roles = "ADMIN")]
+    [HttpPost("renew")]
+    public async Task<ActionResult<RoomAssignmentDto>> RenewContract([FromBody] RenewContractRequestDto request)
+    {
+        var userIdClaim = User.FindFirst("userId")?.Value ?? User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        _ = Guid.TryParse(userIdClaim, out var userId);
+
+        var result = await _allocationService.RenewContractAsync(request, userId);
+        return Ok(result);
     }
 }

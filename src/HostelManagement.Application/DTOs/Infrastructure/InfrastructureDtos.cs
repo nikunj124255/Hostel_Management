@@ -32,7 +32,11 @@ public record BuildingDto(
     string BuildingType = "HOSTEL",
     bool HasMess = true,
     string? PhotoUrl = null,
-    List<string>? RoomPhotos = null
+    List<string>? RoomPhotos = null,
+    string? WardenName = null,
+    string? WardenPhone = null,
+    string? WardenEmail = null,
+    int TotalBlocks = 1
 );
 
 public record FloorDto(
@@ -121,7 +125,17 @@ public record UpdateBuildingDto(
     string Name,
     string? PhotoUrl = null,
     bool RemovePhoto = false,
-    List<string>? RoomPhotos = null
+    List<string>? RoomPhotos = null,
+    string? WardenName = null,
+    string? WardenPhone = null,
+    string? WardenEmail = null,
+    int TotalBlocks = 1
+);
+public record UpdateBuildingCapacityDto(
+    int TotalFloors,
+    int RoomsPerFloor,
+    int BedsPerRoom,
+    int TotalBlocks = 1
 );
 public record CreateFloorDto(Guid BuildingId, int FloorNumber, string FloorName);
 public record CreateRoomDto(Guid FloorId, string RoomNumber, int Capacity, string RoomType, decimal MonthlyRent);

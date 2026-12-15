@@ -130,6 +130,26 @@ public class RentBillingService : IRentBillingService
         return result;
     }
 
+    public async Task<List<RentInvoiceDto>> GetAllInvoicesAsync()
+    {
+        var invoices = await _dbContext.RentInvoices
+            .Include(i => i.Student)
+            .Include(i => i.Bed)
+            .Include(i => i.Payments)
+            .OrderByDescending(i => i.CreatedAt)
+            .ToListAsync();
+
+        var result = new List<RentInvoiceDto>();
+        foreach (var i in invoices)
+        {
+            var user = await _userManager.FindByIdAsync(i.Student.UserId.ToString());
+            var studentName = user != null ? $"{user.FirstName} {user.LastName}".Trim() : i.Student.RollNumber;
+            result.Add(MapToRentInvoiceDto(i, studentName));
+        }
+
+        return result;
+    }
+
     public async Task<PaymentDto> RecordPaymentAsync(RecordPaymentRequestDto request, Guid processedByUserId)
     {
         var invoice = await _dbContext.RentInvoices
@@ -170,6 +190,14 @@ public class RentBillingService : IRentBillingService
             invoice.Status = InvoiceStatus.PARTIALLY_PAID;
         }
 
+        // Trigger instant student portal access approval request once payment succeeds
+        var student = await _dbContext.Students.FirstOrDefaultAsync(s => s.Id == invoice.StudentId);
+        if (student != null && string.Equals(student.PortalRequestStatus, "NONE", StringComparison.OrdinalIgnoreCase))
+        {
+            student.PortalRequestStatus = "PENDING";
+            student.PortalRequestedAt = DateTime.UtcNow;
+        }
+
         await _dbContext.SaveChangesAsync();
 
         return new PaymentDto(
@@ -181,6 +209,23 @@ public class RentBillingService : IRentBillingService
             payment.TransactionReference,
             payment.ReceiptNumber
         );
+    }
+
+    public async Task<PaymentDto> RecordStudentPaymentAsync(Guid userId, RecordPaymentRequestDto request)
+    {
+        var student = await _dbContext.Students.FirstOrDefaultAsync(s => s.UserId == userId);
+        if (student == null)
+            throw new KeyNotFoundException("Student profile not found.");
+
+        var invoice = await _dbContext.RentInvoices.FirstOrDefaultAsync(i => i.Id == request.RentInvoiceId);
+        if (invoice == null || invoice.StudentId != student.Id)
+            throw new UnauthorizedAccessException("Invoice not found for this student.");
+
+        var remaining = invoice.TotalAmount - invoice.PaidAmount;
+        if (request.Amount <= 0 || request.Amount > remaining)
+            throw new InvalidOperationException($"Payment amount must be between ₹1 and ₹{remaining:N0}.");
+
+        return await RecordPaymentAsync(request, userId);
     }
 
     public async Task<BillingSummaryDto> GetBillingSummaryAsync(Guid? buildingId)
@@ -207,6 +252,84 @@ public class RentBillingService : IRentBillingService
             invoices.Count,
             invoices.Count(i => i.Status == InvoiceStatus.PAID),
             invoices.Count(i => i.Status == InvoiceStatus.OVERDUE)
+        );
+    }
+
+    public async Task<CollectiveRevenueOverviewDto> GetBuildingRevenueReportAsync()
+    {
+        var buildings = await _dbContext.Buildings
+            .Include(b => b.Floors)
+                .ThenInclude(f => f.Rooms)
+                    .ThenInclude(r => r.Beds)
+            .Where(b => b.IsActive)
+            .OrderBy(b => b.Code)
+            .ToListAsync();
+
+        var invoices = await _dbContext.RentInvoices
+            .Include(i => i.Bed)
+                .ThenInclude(b => b.Room)
+                    .ThenInclude(r => r.Floor)
+            .Include(i => i.Payments)
+            .ToListAsync();
+
+        var buildingItems = new List<BuildingRevenueItemDto>();
+
+        foreach (var b in buildings)
+        {
+            var allBeds = b.Floors.SelectMany(f => f.Rooms).SelectMany(r => r.Beds).ToList();
+            int totalBeds = allBeds.Count;
+            int occupiedBeds = allBeds.Count(bed => bed.Status == BedStatus.OCCUPIED);
+
+            var bInvoices = invoices.Where(i =>
+                i.Bed?.Room?.Floor?.BuildingId == b.Id ||
+                (i.Bed?.BedCode != null && i.Bed.BedCode.StartsWith($"{b.Code}-", StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+
+            decimal totalBilled = bInvoices.Sum(i => i.TotalAmount);
+            decimal collected = bInvoices.Sum(i => i.PaidAmount);
+            decimal pending = bInvoices
+                .Where(i => i.Status == InvoiceStatus.PENDING || i.Status == InvoiceStatus.PARTIALLY_PAID)
+                .Sum(i => Math.Max(0, i.TotalAmount - i.PaidAmount));
+            decimal overdue = bInvoices
+                .Where(i => i.Status == InvoiceStatus.OVERDUE)
+                .Sum(i => Math.Max(0, i.TotalAmount - i.PaidAmount));
+            double collectionPct = totalBilled > 0
+                ? Math.Round((double)(collected / totalBilled) * 100.0, 1)
+                : 0.0;
+            int paymentCount = bInvoices.Sum(i => i.Payments?.Count ?? 0);
+
+            buildingItems.Add(new BuildingRevenueItemDto(
+                b.Id,
+                b.Name,
+                b.Code,
+                b.BuildingType.ToString(),
+                occupiedBeds,
+                totalBeds,
+                totalBilled,
+                collected,
+                pending,
+                overdue,
+                collectionPct,
+                bInvoices.Count,
+                paymentCount
+            ));
+        }
+
+        decimal colBilled = buildingItems.Sum(x => x.TotalBilled);
+        decimal colCollected = buildingItems.Sum(x => x.CollectedRevenue);
+        decimal colPending = buildingItems.Sum(x => x.PendingRevenue);
+        decimal colOverdue = buildingItems.Sum(x => x.OverdueRevenue);
+        double colPct = colBilled > 0 ? Math.Round((double)(colCollected / colBilled) * 100.0, 1) : 0.0;
+
+        return new CollectiveRevenueOverviewDto(
+            buildingItems.Count,
+            buildingItems.Count(x => x.TotalBilled > 0 || x.CollectedRevenue > 0),
+            colBilled,
+            colCollected,
+            colPending,
+            colOverdue,
+            colPct,
+            buildingItems
         );
     }
 

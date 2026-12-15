@@ -1,0 +1,54 @@
+{
+  "UpdatedAt": "2026-12-13T13:44:06.8427277Z",
+  "Days": [
+    {
+      "Day": "Monday",
+      "IsOpen": false,
+      "DropOffTime": "Closed",
+      "PickUpTime": "Closed",
+      "Notes": "Boys Buildings (B01\u2013B05)"
+    },
+    {
+      "Day": "Tuesday",
+      "IsOpen": false,
+      "DropOffTime": "Closed",
+      "PickUpTime": "Closed",
+      "Notes": "Boys Buildings (B06\u2013B10)"
+    },
+    {
+      "Day": "Wednesday",
+      "IsOpen": false,
+      "DropOffTime": "Closed",
+      "PickUpTime": "Closed",
+      "Notes": "Girls Buildings (G01\u2013G05)"
+    },
+    {
+      "Day": "Thursday",
+      "IsOpen": true,
+      "DropOffTime": "04:30 PM \u2013  06:00 PM",
+      "PickUpTime": "04:30 PM \u2013  06:00 PM",
+      "Notes": "Main Office \u0026 600 Gaj"
+    },
+    {
+      "Day": "Friday",
+      "IsOpen": false,
+      "DropOffTime": "Closed",
+      "PickUpTime": "Closed",
+      "Notes": "All Buildings (Express / Bed Linen)"
+    },
+    {
+      "Day": "Saturday",
+      "IsOpen": false,
+      "DropOffTime": "Closed",
+      "PickUpTime": "Closed",
+      "Notes": "All Buildings (Weekend Batch)"
+    },
+    {
+      "Day": "Sunday",
+      "IsOpen": true,
+      "DropOffTime": "04:30 PM \u2013  06:00 PM",
+      "PickUpTime": "04:30 PM \u2013  06:00 PM",
+      "Notes": "Main Office \u0026 600 Gaj"
+    }
+  ]
+}

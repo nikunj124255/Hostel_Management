@@ -23,6 +23,9 @@ public class Student : BaseEntity
     public string Course { get; set; } = string.Empty;
     public DateTime AdmissionDate { get; set; } = DateTime.UtcNow;
     public StudentStatus Status { get; set; } = StudentStatus.ACTIVE;
+    public string PortalPassword { get; set; } = "Student@123456";
+    public string PortalRequestStatus { get; set; } = "APPROVED";
+    public DateTime? PortalRequestedAt { get; set; }
 
     public Guid? AssignedBedId { get; set; }
     public Bed? AssignedBed { get; set; }

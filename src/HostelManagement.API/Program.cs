@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text;
 using HostelManagement.API.Authorization;
 using HostelManagement.API.Hubs;
@@ -140,6 +141,23 @@ using (var scope = app.Services.CreateScope())
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = services.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
         await DatabaseSeeder.SeedAsync(dbContext, userManager, roleManager);
+
+        // Ensure all registered students retain the STUDENT role
+        var studentUserIds = await dbContext.Students.Select(s => s.UserId).ToListAsync();
+        foreach (var sUserId in studentUserIds)
+        {
+            var sUser = await userManager.FindByIdAsync(sUserId.ToString());
+            if (sUser != null && sUser.UserRole != HostelManagement.Domain.Enums.UserRole.STUDENT)
+            {
+                var currentRoles = await userManager.GetRolesAsync(sUser);
+                if (currentRoles.Count > 0)
+                    await userManager.RemoveFromRolesAsync(sUser, currentRoles);
+                await userManager.AddToRoleAsync(sUser, "STUDENT");
+                sUser.UserRole = HostelManagement.Domain.Enums.UserRole.STUDENT;
+                await userManager.UpdateAsync(sUser);
+            }
+        }
+        await dbContext.SaveChangesAsync();
     }
     catch (Exception ex)
     {

@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { api } from '../services/api';
 import { Building, BuildingMap } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   Building2,
   Eye,
@@ -18,6 +19,9 @@ import {
   ArrowRightLeft,
   LogOut,
   Users,
+  ShieldCheck,
+  Phone,
+  Mail,
 } from 'lucide-react';
 
 interface BuildingsPageProps {
@@ -287,16 +291,28 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
   onOpenBuildingMap,
   onRunBuildingCommand,
 }) => {
+  const { t } = useLanguage();
   const [showAddModal, setShowAddModal] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'BOYS' | 'GIRLS'>('ALL');
   const [detailsBuilding, setDetailsBuilding] = useState<Building | null>(null);
   const [detailsMap, setDetailsMap] = useState<BuildingMap | null>(null);
   const [loadingDetailsMap, setLoadingDetailsMap] = useState(false);
+  const [editingWarden, setEditingWarden] = useState(false);
+  const [wardenName, setWardenName] = useState('');
+  const [wardenPhone, setWardenPhone] = useState('');
+  const [wardenEmail, setWardenEmail] = useState('');
+  const [savingWarden, setSavingWarden] = useState(false);
+  const [detailsBlockFilter, setDetailsBlockFilter] = useState<'ALL' | 'A' | 'B' | 'C' | 'D'>('ALL');
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [inspectBuilding, setInspectBuilding] = useState<Building | null>(null);
   const [editName, setEditName] = useState('');
   const [editPhotoUrl, setEditPhotoUrl] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Building | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ building: Building; secondsLeft: number } | null>(null);
+  const deleteTimerRef = useRef<number | null>(null);
+  const deleteCountdownRef = useRef<number | null>(null);
   const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null);
 
   // Add building form state
@@ -316,8 +332,14 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
   useEffect(() => {
     if (!detailsBuilding) {
       setDetailsMap(null);
+      setEditingWarden(false);
       return;
     }
+    setEditingWarden(false);
+    setWardenName(detailsBuilding.wardenName || '');
+    setWardenPhone(detailsBuilding.wardenPhone || '');
+    setWardenEmail(detailsBuilding.wardenEmail || '');
+    setDetailsBlockFilter('ALL');
     let cancelled = false;
     const loadMap = async () => {
       setLoadingDetailsMap(true);
@@ -349,6 +371,9 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
     }> = [];
     for (const floor of detailsMap.floors) {
       for (const room of floor.rooms) {
+        if (detailsBlockFilter !== 'ALL' && !room.roomNumber.toUpperCase().startsWith(`${detailsBlockFilter}-`)) {
+          continue;
+        }
         for (const bed of room.beds) {
           if (bed.status === 'OCCUPIED' || bed.currentStudentName || bed.currentStudentRollNumber) {
             list.push({
@@ -365,18 +390,57 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
       }
     }
     return list;
+  }, [detailsMap, detailsBlockFilter]);
+
+  const blockBreakdown = useMemo(() => {
+    if (!detailsMap) return [];
+    const blockKeys = ['A', 'B', 'C', 'D'] as const;
+    return blockKeys
+      .map((blk) => {
+        const rooms = detailsMap.floors.flatMap((f) =>
+          f.rooms.filter((r) => r.roomNumber.toUpperCase().startsWith(`${blk}-`))
+        );
+        const beds = rooms.flatMap((r) => r.beds);
+        const totalBeds = beds.length;
+        const availableBeds = beds.filter((b) => b.status === 'AVAILABLE').length;
+        const occupiedBeds = beds.filter((b) => b.status === 'OCCUPIED').length;
+        const occPct = totalBeds > 0 ? Math.round((occupiedBeds / totalBeds) * 1000) / 10 : 0;
+        return {
+          block: blk,
+          rooms: rooms.length,
+          floors: detailsMap.floors.length,
+          totalBeds,
+          availableBeds,
+          occupiedBeds,
+          occupancyPercentage: occPct,
+        };
+      })
+      .filter((b) => b.rooms > 0);
   }, [detailsMap]);
+
+  const isBoysBuilding = (b: Building) =>
+    b.code.toUpperCase().startsWith('BOYS-') || b.name.toLowerCase().includes('boys');
+
+  const isGirlsBuilding = (b: Building) =>
+    b.code.toUpperCase().startsWith('GIRLS-') || b.name.toLowerCase().includes('girls');
+
+  const boysCount = useMemo(() => buildings.filter(isBoysBuilding).length, [buildings]);
+  const girlsCount = useMemo(() => buildings.filter(isGirlsBuilding).length, [buildings]);
 
   const filteredBuildings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return buildings;
-    return buildings.filter(
-      (b) =>
+    return buildings.filter((b) => {
+      if (pendingDelete?.building.id === b.id) return false;
+      if (categoryFilter === 'BOYS' && !isBoysBuilding(b)) return false;
+      if (categoryFilter === 'GIRLS' && !isGirlsBuilding(b)) return false;
+      if (!q) return true;
+      return (
         b.name.toLowerCase().includes(q) ||
         b.code.toLowerCase().includes(q) ||
         (b.buildingType || '').toLowerCase().includes(q)
-    );
-  }, [buildings, searchQuery]);
+      );
+    });
+  }, [buildings, searchQuery, categoryFilter, pendingDelete]);
 
   const totalRooms = totalFloors * roomsPerFloor;
   const totalBeds = totalRooms * bedsPerRoom;
@@ -437,6 +501,28 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
     }
   };
 
+  const handleSaveWardenDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detailsBuilding) return;
+    setSavingWarden(true);
+    try {
+      const res = await api.put<Building>(`/infrastructure/buildings/${detailsBuilding.id}`, {
+        name: detailsBuilding.name,
+        wardenName: wardenName.trim(),
+        wardenPhone: wardenPhone.trim(),
+        wardenEmail: wardenEmail.trim(),
+      });
+      setDetailsBuilding(res.data);
+      setEditingWarden(false);
+      setToast({ text: 'Warden contact details saved.' });
+      onRefreshData();
+    } catch (err: any) {
+      setToast({ text: err.response?.data?.message || 'Failed to save warden details.', isError: true });
+    } finally {
+      setSavingWarden(false);
+    }
+  };
+
   const openEditModal = (b: Building) => {
     setInspectBuilding(b);
     setEditName(b.name);
@@ -462,18 +548,29 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
     e.preventDefault();
     if (!inspectBuilding) return;
     setEditSaving(true);
+    setEditError(null);
     try {
-      await api.put(`/infrastructure/buildings/${inspectBuilding.id}`, {
+      const photoUnchanged = editPhotoUrl === (inspectBuilding.photoUrl || null);
+      const res = await api.put<Building>(`/infrastructure/buildings/${inspectBuilding.id}`, {
         name: editName.trim() || inspectBuilding.name,
-        photoUrl: editPhotoUrl,
-        removePhoto: editPhotoUrl === null,
+        ...(photoUnchanged
+          ? {}
+          : {
+              photoUrl: editPhotoUrl,
+              removePhoto: editPhotoUrl === null,
+            }),
       });
-      setToast({ text: `Updated "${editName.trim() || inspectBuilding.name}" successfully.` });
+      setToast({ text: `Updated "${res.data.name}" successfully.` });
+      if (detailsBuilding?.id === inspectBuilding.id) {
+        setDetailsBuilding(res.data);
+      }
       setInspectBuilding(null);
       onRefreshData();
     } catch (err: any) {
+      const msg = err.response?.data?.message || err.message || 'Failed to update building.';
+      setEditError(msg);
       setToast({
-        text: err.response?.data?.message || 'Failed to update building.',
+        text: msg,
         isError: true,
       });
     } finally {
@@ -544,20 +641,70 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
     }
   };
 
-  const handleDeleteBuilding = async (building: Building) => {
+  const clearDeleteTimers = () => {
+    if (deleteTimerRef.current !== null) {
+      window.clearTimeout(deleteTimerRef.current);
+      deleteTimerRef.current = null;
+    }
+    if (deleteCountdownRef.current !== null) {
+      window.clearInterval(deleteCountdownRef.current);
+      deleteCountdownRef.current = null;
+    }
+  };
+
+  const commitPermanentDelete = async (building: Building) => {
+    clearDeleteTimers();
+    setPendingDelete(null);
     try {
       await api.delete(`/infrastructure/buildings/${building.id}`);
-      setToast({ text: `Building "${building.name}" removed.` });
-      setDeleteTarget(null);
+      setToast({ text: `Building "${building.name}" permanently deleted.` });
       onRefreshData();
     } catch (err: any) {
       setToast({
         text: err.response?.data?.message || `Could not delete "${building.name}".`,
         isError: true,
       });
-      setDeleteTarget(null);
     }
   };
+
+  const handleUndoDelete = () => {
+    if (!pendingDelete) return;
+    const restoredName = pendingDelete.building.name;
+    clearDeleteTimers();
+    setPendingDelete(null);
+    setToast({ text: `Delete cancelled — "${restoredName}" restored.` });
+  };
+
+  const handleDeleteBuilding = async (building: Building) => {
+    setDeleteTarget(null);
+    if (building.occupiedBeds > 0) {
+      setToast({
+        text: `Cannot delete "${building.name}" while ${building.occupiedBeds} bed(s) are occupied. Vacate students first.`,
+        isError: true,
+      });
+      return;
+    }
+
+    // If another deletion is waiting in its undo window, commit it first
+    if (pendingDelete) {
+      await commitPermanentDelete(pendingDelete.building);
+    }
+
+    setPendingDelete({ building, secondsLeft: 4 });
+    deleteCountdownRef.current = window.setInterval(() => {
+      setPendingDelete((prev) =>
+        prev && prev.secondsLeft > 1 ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : prev
+      );
+    }, 1000);
+
+    deleteTimerRef.current = window.setTimeout(() => {
+      commitPermanentDelete(building);
+    }, 4000);
+  };
+
+  useEffect(() => {
+    return () => clearDeleteTimers();
+  }, []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', color: '#111827' }}>
@@ -597,10 +744,10 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
                 letterSpacing: '-0.02em',
               }}
             >
-              Buildings
+              {t('bld.title')}
             </h2>
             <p style={{ fontSize: '0.875rem', color: '#6b7280', marginTop: '2px' }}>
-              Manage all hostel buildings and their details
+              {t('bld.subtitle')}
             </p>
           </div>
         </div>
@@ -640,6 +787,52 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
           <Building2 size={18} strokeWidth={2.2} />
           <span>Add Building</span>
         </button>
+      </div>
+
+      {/* Building Filter Tabs: All / Boys / Girls */}
+      <div
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '8px',
+          flexWrap: 'wrap',
+          background: '#ffffff',
+          padding: '6px',
+          borderRadius: '12px',
+          border: '1px solid #e5e7eb',
+          alignSelf: 'flex-start',
+          boxShadow: '0 2px 8px rgba(15, 23, 42, 0.03)',
+        }}
+      >
+        {(
+          [
+            { id: 'ALL', label: `All Buildings (${buildings.length})` },
+            { id: 'BOYS', label: `Boys Buildings (${boysCount})` },
+            { id: 'GIRLS', label: `Girls Buildings (${girlsCount})` },
+          ] as const
+        ).map((tab) => {
+          const active = categoryFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setCategoryFilter(tab.id)}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '9px',
+                border: 'none',
+                background: active ? '#1d4ed8' : 'transparent',
+                color: active ? '#ffffff' : '#4b5563',
+                fontWeight: 600,
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Feedback Toast */}
@@ -800,12 +993,14 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
                       </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                      <BedDouble size={16} color="#1e3a8a" />
+                      <BedDouble size={16} color={b.availableBeds > 0 ? '#059669' : '#dc2626'} />
                       <div>
                         <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#111827', lineHeight: 1.1 }}>
-                          {b.totalBeds}
+                          <span style={{ color: b.availableBeds > 0 ? '#059669' : '#dc2626' }}>{b.availableBeds}</span>
+                          <span style={{ color: '#9ca3af', fontWeight: 500 }}> / </span>
+                          <span>{b.totalBeds}</span>
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: '#6b7280' }}>Total Beds</div>
+                        <div style={{ fontSize: '0.7rem', color: '#6b7280' }}>Vacant / Total Beds</div>
                       </div>
                     </div>
                   </div>
@@ -1385,28 +1580,114 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
             </div>
 
             {/* Live Building Stats */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px' }}>
-              <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>TOTAL ROOMS</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#111827', marginTop: '2px' }}>{detailsBuilding.totalRooms}</div>
+            {detailsBuilding.code.toUpperCase() === 'BOYS-B01' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155' }}>Building Blocks:</span>
+                <span style={{ padding: '2px 10px', borderRadius: '9999px', background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.72rem', fontWeight: 700 }}>
+                  {(detailsBuilding.totalBlocks || 1) === 4 ? '4 Blocks (A, B, C, D)' : `${detailsBuilding.totalBlocks || 1} Block`}
+                </span>
               </div>
-              <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>FLOORS</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#111827', marginTop: '2px' }}>{detailsBuilding.totalFloors}</div>
-              </div>
-              <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#ecfdf5', border: '1px solid #a7f3d0' }}>
-                <div style={{ fontSize: '0.72rem', color: '#047857', fontWeight: 600 }}>AVAILABLE BEDS</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>
-                  {detailsBuilding.availableBeds} / {detailsBuilding.totalBeds}
+            )}
+
+            {blockBreakdown.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {(['ALL', 'A', 'B', 'C', 'D'] as const).map((blk) => {
+                    if (blk !== 'ALL' && !blockBreakdown.some((x) => x.block === blk)) return null;
+                    const active = detailsBlockFilter === blk;
+                    return (
+                      <button
+                        key={blk}
+                        type="button"
+                        onClick={() => setDetailsBlockFilter(blk)}
+                        style={{
+                          padding: '6px 14px',
+                          borderRadius: '9999px',
+                          border: active ? 'none' : '1px solid #dbeafe',
+                          background: active ? '#1d4ed8' : '#ffffff',
+                          color: active ? '#ffffff' : '#1e40af',
+                          fontSize: '0.78rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {blk === 'ALL' ? 'All Blocks' : `Block ${blk}`}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '10px' }}>
+                  {blockBreakdown.map((blk) => {
+                    const isSelected = detailsBlockFilter === blk.block;
+                    return (
+                      <button
+                        key={blk.block}
+                        type="button"
+                        onClick={() => setDetailsBlockFilter(isSelected ? 'ALL' : blk.block)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          border: `1.5px solid ${isSelected ? '#2563eb' : '#e2e8f0'}`,
+                          background: isSelected ? '#eff6ff' : '#f8fafc',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '3px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.84rem', color: '#1d4ed8' }}>Block {blk.block}</span>
+                          <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#059669' }}>{blk.availableBeds}/{blk.totalBeds} free</span>
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: '#475569' }}>
+                          {blk.floors} Floors • {blk.rooms} Rooms
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-              <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#eff6ff', border: '1px solid #bfdbfe' }}>
-                <div style={{ fontSize: '0.72rem', color: '#1d4ed8', fontWeight: 600 }}>OCCUPANCY</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#1d4ed8', marginTop: '2px' }}>
-                  {detailsBuilding.occupancyPercentage}%
+            )}
+
+            {(() => {
+              const activeBlk = detailsBlockFilter !== 'ALL'
+                ? blockBreakdown.find((b) => b.block === detailsBlockFilter)
+                : null;
+              const shownRooms = activeBlk ? activeBlk.rooms : detailsBuilding.totalRooms;
+              const shownFloors = activeBlk ? activeBlk.floors : detailsBuilding.totalFloors;
+              const shownAvail = activeBlk ? activeBlk.availableBeds : detailsBuilding.availableBeds;
+              const shownTotal = activeBlk ? activeBlk.totalBeds : detailsBuilding.totalBeds;
+              const shownOcc = activeBlk ? activeBlk.occupancyPercentage : detailsBuilding.occupancyPercentage;
+
+              return (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px' }}>
+                  <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>
+                      {activeBlk ? `BLOCK ${activeBlk.block} ROOMS` : 'TOTAL ROOMS'}
+                    </div>
+                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#111827', marginTop: '2px' }}>{shownRooms}</div>
+                  </div>
+                  <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>FLOORS</div>
+                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#111827', marginTop: '2px' }}>{shownFloors}</div>
+                  </div>
+                  <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#ecfdf5', border: '1px solid #a7f3d0' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#047857', fontWeight: 600 }}>AVAILABLE BEDS</div>
+                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>
+                      {shownAvail} / {shownTotal}
+                    </div>
+                  </div>
+                  <div style={{ padding: '12px 14px', borderRadius: '12px', background: '#eff6ff', border: '1px solid #bfdbfe' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#1d4ed8', fontWeight: 600 }}>OCCUPANCY</div>
+                    <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#1d4ed8', marginTop: '2px' }}>
+                      {shownOcc}%
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* 2-Column Media Section: Building Cover Photo | Room Pictures */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
@@ -1516,6 +1797,116 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* Assigned Warden & Contact Details */}
+            <div style={{ padding: '14px 16px', borderRadius: '12px', border: '1px solid #bfdbfe', background: '#eff6ff', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#1e3a8a', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <ShieldCheck size={16} color="#1d4ed8" /> Assigned Warden &amp; Contact Details
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditingWarden((prev) => !prev)}
+                  style={{
+                    padding: '4px 11px',
+                    borderRadius: '8px',
+                    border: '1px solid #93c5fd',
+                    background: '#ffffff',
+                    color: '#1d4ed8',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {editingWarden
+                    ? 'Cancel'
+                    : detailsBuilding.wardenName || detailsBuilding.wardenPhone || detailsBuilding.wardenEmail
+                    ? 'Edit Contact Details'
+                    : '+ Add Warden Contact'}
+                </button>
+              </div>
+
+              {editingWarden ? (
+                <form onSubmit={handleSaveWardenDetails} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', alignItems: 'end' }}>
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1e3a8a', display: 'block', marginBottom: '4px' }}>
+                      Warden Name
+                    </label>
+                    <input
+                      value={wardenName}
+                      onChange={(e) => setWardenName(e.target.value)}
+                      placeholder="e.g. Rajesh Sharma"
+                      style={modalInputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1e3a8a', display: 'block', marginBottom: '4px' }}>
+                      Contact Number
+                    </label>
+                    <input
+                      value={wardenPhone}
+                      onChange={(e) => setWardenPhone(e.target.value)}
+                      placeholder="+91 98XXXXXXXX"
+                      style={modalInputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1e3a8a', display: 'block', marginBottom: '4px' }}>
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      value={wardenEmail}
+                      onChange={(e) => setWardenEmail(e.target.value)}
+                      placeholder="warden@greenview.com"
+                      style={modalInputStyle}
+                    />
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      type="submit"
+                      disabled={savingWarden}
+                      style={{
+                        padding: '10px 16px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: '#1d4ed8',
+                        color: '#ffffff',
+                        fontWeight: 700,
+                        fontSize: '0.82rem',
+                        cursor: savingWarden ? 'not-allowed' : 'pointer',
+                        width: '100%',
+                      }}
+                    >
+                      {savingWarden ? 'Saving...' : 'Save Contact'}
+                    </button>
+                  </div>
+                </form>
+              ) : detailsBuilding.wardenName || detailsBuilding.wardenPhone || detailsBuilding.wardenEmail ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', background: '#ffffff', padding: '10px 12px', borderRadius: '10px', border: '1px solid #dbeafe', fontSize: '0.82rem' }}>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>WARDEN NAME</div>
+                    <div style={{ fontWeight: 700, color: '#111827', marginTop: '2px' }}>{detailsBuilding.wardenName || 'Not specified'}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>CONTACT NUMBER</div>
+                    <div style={{ fontWeight: 600, color: '#111827', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Phone size={13} color="#1d4ed8" /> {detailsBuilding.wardenPhone || 'Not added'}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700 }}>EMAIL</div>
+                    <div style={{ fontWeight: 600, color: '#111827', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Mail size={13} color="#1d4ed8" /> {detailsBuilding.wardenEmail || 'Not added'}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ fontSize: '0.8rem', color: '#475569' }}>
+                  No warden contact details assigned yet. Click <strong>+ Add Warden Contact</strong> to add their name, phone, and email.
+                </div>
+              )}
             </div>
 
             {/* Students Assigned in This Building */}
@@ -1748,12 +2139,21 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setInspectBuilding(null)}
+                onClick={() => {
+                  setInspectBuilding(null);
+                  setEditError(null);
+                }}
                 style={{ background: '#f3f4f6', border: 'none', borderRadius: '8px', padding: '6px', cursor: 'pointer', color: '#4b5563' }}
               >
                 <X size={16} />
               </button>
             </div>
+
+            {editError && (
+              <div style={{ padding: '9px 12px', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', fontSize: '0.8rem', fontWeight: 600 }}>
+                {editError}
+              </div>
+            )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#374151' }}>Building Name *</label>
@@ -1896,6 +2296,54 @@ export const BuildingsPage: React.FC<BuildingsPageProps> = ({
               </div>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* 4-Second Undo Popup for Permanent Building Deletion */}
+      {pendingDelete && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '24px',
+            right: '24px',
+            zIndex: 1100,
+            background: '#0f172a',
+            color: '#ffffff',
+            padding: '14px 18px',
+            borderRadius: '14px',
+            boxShadow: '0 18px 40px rgba(15, 23, 42, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '14px',
+            border: '1px solid #334155',
+            maxWidth: '420px',
+          }}
+        >
+          <div style={{ flex: 1, fontSize: '0.86rem', lineHeight: 1.35 }}>
+            <div>
+              Deleted <strong>{pendingDelete.building.name}</strong>
+            </div>
+            <div style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+              Permanent delete in {pendingDelete.secondsLeft}s...
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            style={{
+              padding: '7px 14px',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#3b82f6',
+              color: '#ffffff',
+              fontWeight: 700,
+              fontSize: '0.82rem',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            Undo ({pendingDelete.secondsLeft}s)
+          </button>
         </div>
       )}
 

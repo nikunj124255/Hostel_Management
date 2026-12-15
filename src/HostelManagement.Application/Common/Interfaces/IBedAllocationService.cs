@@ -33,7 +33,8 @@ public record StudentSummaryDto(
     string? FatherPhone = null,
     string? MotherName = null,
     string? MotherPhone = null,
-    string? PhotoUrl = null
+    string? PhotoUrl = null,
+    List<Guid>? AdditionalBedIds = null
 );
 
 public record AssignBedRequestDto(
@@ -51,11 +52,56 @@ public record AssignBedRequestDto(
     string? FatherPhone = null,
     string? MotherName = null,
     string? MotherPhone = null,
-    string? PhotoUrl = null
+    string? PhotoUrl = null,
+    List<Guid>? AdditionalBedIds = null
 );
 public record UpdateStudentPhotoDto(string? PhotoUrl, bool RemovePhoto = false);
-public record TransferBedRequestDto(Guid StudentId, Guid NewBedId, string Remarks);
+public record UpdateStudentDetailsDto(
+    string FullName,
+    string Email,
+    string? Phone = null,
+    DateTime? DateOfBirth = null,
+    string? BloodGroup = null,
+    string? FatherName = null,
+    string? FatherPhone = null,
+    string? MotherName = null,
+    string? MotherPhone = null,
+    string? StudentCode = null
+);
+public record TransferBedRequestDto(
+    Guid StudentId,
+    Guid NewBedId,
+    string Remarks,
+    decimal FeeAdjustment = 0m,
+    bool UpdateStudentCode = true
+);
 public record VacateBedRequestDto(Guid StudentId, string Remarks);
+public record RenewContractRequestDto(
+    Guid StudentId,
+    Guid? NewBedId,
+    string SessionLabel,
+    decimal ContractFee,
+    decimal BookingDepositAmount = 0m,
+    string PaymentMode = "UPI",
+    string? TransactionReference = null,
+    string? Remarks = null
+);
+public record ContractCycleDto(
+    Guid AssignmentId,
+    Guid StudentId,
+    string StudentName,
+    string StudentCode,
+    string BedCode,
+    string BuildingName,
+    string SessionLabel,
+    DateTime ContractStartDate,
+    DateTime ContractEndDate,
+    int DaysRemaining,
+    decimal ContractFee,
+    decimal TotalPaid,
+    decimal RemainingDue,
+    string ContractStatus
+);
 
 public interface IBedAllocationService
 {
@@ -65,4 +111,7 @@ public interface IBedAllocationService
     Task<List<RoomAssignmentDto>> GetStudentAssignmentHistoryAsync(Guid studentId);
     Task<List<StudentSummaryDto>> GetStudentsAsync();
     Task<StudentSummaryDto> UpdateStudentPhotoAsync(Guid studentId, UpdateStudentPhotoDto dto);
+    Task<StudentSummaryDto> UpdateStudentDetailsAsync(Guid studentId, UpdateStudentDetailsDto dto);
+    Task<List<ContractCycleDto>> GetContractCyclesAsync(string? sessionLabel = null);
+    Task<RoomAssignmentDto> RenewContractAsync(RenewContractRequestDto request, Guid processedByUserId);
 }

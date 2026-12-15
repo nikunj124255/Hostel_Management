@@ -18,6 +18,8 @@ import {
   ReportsAnalyticsPage,
   SettingsRolesPage,
   StudentPortalPage,
+  StudentPortalManagerPage,
+  LaundryFacilityPage,
 } from './pages/OperationsPages';
 
 export function App() {
@@ -39,9 +41,11 @@ export function App() {
   const [buildingMap, setBuildingMap] = useState<BuildingMap | null>(null);
   const [overallStats, setOverallStats] = useState<OccupancyStats | null>(null);
   const [billingSummary, setBillingSummary] = useState<BillingSummary | null>(null);
+  const [pendingPortalCount, setPendingPortalCount] = useState<number>(0);
+  const [pendingLaundryCount, setPendingLaundryCount] = useState<number>(0);
 
   useEffect(() => {
-    if (user && user.role !== 'STUDENT') {
+    if (user && user.role !== 'STUDENT' && user.role !== 'MESS_INCHARGE') {
       fetchInitialData();
     }
   }, [user]);
@@ -69,6 +73,26 @@ export function App() {
       // 3. Fetch Billing Summary
       const summaryRes = await api.get<BillingSummary>('/billing/summary');
       setBillingSummary(summaryRes.data);
+
+      // 4. Fetch pending student portal requests count (Admin only)
+      if (user?.role === 'ADMIN') {
+        const portalRes = await api.get<Array<{ portalRequestStatus?: string }>>('/auth/student-portal');
+        const pendingCount = (portalRes.data || []).filter((p) => p.portalRequestStatus === 'PENDING').length;
+        setPendingPortalCount(pendingCount);
+      }
+
+      // 5. Fetch active student laundry pickup requests count
+      if (user?.role === 'ADMIN' || user?.role === 'SUPERVISOR' || user?.role === 'WARDEN') {
+        try {
+          const laundryRes = await api.get<Array<{ status?: string }>>('/laundry/pickups');
+          const activeLaundry = (laundryRes.data || []).filter(
+            (p) => p.status !== 'DELIVERED' && p.status !== 'COMPLETED'
+          ).length;
+          setPendingLaundryCount(activeLaundry);
+        } catch {
+          // ignore if unavailable
+        }
+      }
     } catch (err) {
       console.error('Failed to load initial ops data:', err);
     }
@@ -109,18 +133,27 @@ export function App() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex' }}>
-      <Sidebar activeTab={activeTab} onSelectTab={setActiveTab} />
+    <div style={{ height: '100vh', overflow: 'hidden', display: 'flex' }}>
+      <Sidebar
+        activeTab={activeTab}
+        userRole={user.role}
+        onSelectTab={setActiveTab}
+        pendingPortalCount={pendingPortalCount}
+        pendingLaundryCount={pendingLaundryCount}
+      />
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, height: '100vh', overflow: 'hidden' }}>
         <Navbar
           user={user}
+          activeTab={activeTab}
           buildings={buildings}
           selectedBuildingId={selectedBuildingId}
           onSelectBuilding={setSelectedBuildingId}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onLogout={handleLogout}
+          pendingPortalCount={pendingPortalCount}
+          onOpenStudentPortal={() => setActiveTab('student-portal')}
         />
 
         <main
@@ -136,6 +169,7 @@ export function App() {
               stats={overallStats}
               billingSummary={billingSummary}
               onNavigateTab={setActiveTab}
+              onRefreshData={fetchInitialData}
             />
           )}
 
@@ -177,11 +211,20 @@ export function App() {
           {activeTab === 'students' && (
             <StudentsPage
               buildings={buildings}
+              userRole={user.role}
               onGoToAllocations={() => setActiveTab('allocations')}
             />
           )}
 
+          {activeTab === 'student-portal' && (
+            <StudentPortalManagerPage buildings={buildings} onDecisionComplete={fetchInitialData} />
+          )}
+
           {activeTab === 'mess' && <MessMenuPage />}
+
+          {activeTab === 'laundry' && (
+            <LaundryFacilityPage readOnly={user.role !== 'ADMIN'} onPickupsUpdated={fetchInitialData} />
+          )}
 
           {activeTab === 'billing' && (
             <BillingPage summary={billingSummary} onRefreshData={fetchInitialData} />
@@ -203,7 +246,7 @@ export function App() {
             />
           )}
 
-          {activeTab === 'settings' && <SettingsRolesPage user={user} />}
+          {activeTab === 'settings' && <SettingsRolesPage user={user} buildings={buildings} />}
         </main>
       </div>
     </div>

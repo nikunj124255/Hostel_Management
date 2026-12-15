@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { api } from '../services/api';
+import { useLanguage } from '../i18n/LanguageContext';
 import { Utensils, Coffee, Sun, Cookie, Moon, Search, Pencil, RotateCcw, Check, X, Clock, Calendar } from 'lucide-react';
 
 export interface MessDayMenu {
@@ -136,7 +137,9 @@ const DEFAULT_MESS_MENU: MessDayMenu[] = [
 
 const STORAGE_KEY = 'greenview_mess_menu_v1';
 
-export const MessMenuPage: React.FC = () => {
+export const MessMenuPage: React.FC<{ readOnly?: boolean }> = ({ readOnly = false }) => {
+  const { t } = useLanguage();
+  const tAdmin = (key: Parameters<typeof t>[0], enFallback: string) => (readOnly ? enFallback : t(key, enFallback));
   const [menu, setMenu] = useState<MessDayMenu[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -253,7 +256,7 @@ export const MessMenuPage: React.FC = () => {
           </div>
           <div>
             <h2 style={{ fontSize: '1.65rem', fontWeight: 700, color: '#111827', lineHeight: 1.2 }}>
-              Mess Menu
+              {tAdmin('mess.title', 'Mess Menu')}
             </h2>
             <p style={{ fontSize: '0.875rem', color: '#6b7280', marginTop: '2px' }}>
               15-Day Rotational Mess Proposal Menu • Effective Date: 12/10/2026
@@ -261,25 +264,27 @@ export const MessMenuPage: React.FC = () => {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleResetMenu}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '7px',
-            padding: '9px 16px',
-            borderRadius: '10px',
-            border: '1px solid #d1d5db',
-            background: '#ffffff',
-            color: '#374151',
-            fontWeight: 600,
-            fontSize: '0.84rem',
-            cursor: 'pointer',
-          }}
-        >
-          <RotateCcw size={15} /> Reset Proposal Menu
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={handleResetMenu}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '9px 16px',
+              borderRadius: '10px',
+              border: '1px solid #d1d5db',
+              background: '#ffffff',
+              color: '#374151',
+              fontWeight: 600,
+              fontSize: '0.84rem',
+              cursor: 'pointer',
+            }}
+          >
+            <RotateCcw size={15} /> Reset Proposal Menu
+          </button>
+        )}
       </div>
 
       {/* Upcoming Food & Backend Calendar Banner */}
@@ -442,7 +447,7 @@ export const MessMenuPage: React.FC = () => {
                 <span style={thIconStyle}><Moon size={14} color="#4f46e5" /> Dinner</span>
                 <div style={mealTimeSubStyle}>07:30 PM – 09:30 PM</div>
               </th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Edit</th>
+              {!readOnly && <th style={{ ...thStyle, textAlign: 'right' }}>Edit</th>}
             </tr>
           </thead>
           <tbody>
@@ -482,27 +487,29 @@ export const MessMenuPage: React.FC = () => {
                 <td style={tdStyle}>{row.lunch}</td>
                 <td style={tdStyle}>{row.eveningSnacks}</td>
                 <td style={tdStyle}>{row.dinner}</td>
-                <td style={{ ...tdStyle, textAlign: 'right' }}>
-                  <button
-                    type="button"
-                    title={`Edit ${row.dayLabel}`}
-                    onClick={() => setEditingDay({ ...row })}
-                    style={{
-                      width: '32px',
-                      height: '32px',
-                      borderRadius: '8px',
-                      border: '1px solid #dbeafe',
-                      background: '#eff6ff',
-                      color: '#1d4ed8',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Pencil size={14} />
-                  </button>
-                </td>
+                {!readOnly && (
+                  <td style={{ ...tdStyle, textAlign: 'right' }}>
+                    <button
+                      type="button"
+                      title={`Edit ${row.dayLabel}`}
+                      onClick={() => setEditingDay({ ...row })}
+                      style={{
+                        width: '32px',
+                        height: '32px',
+                        borderRadius: '8px',
+                        border: '1px solid #dbeafe',
+                        background: '#eff6ff',
+                        color: '#1d4ed8',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  </td>
+                )}
               </tr>
             );
             })}
@@ -511,7 +518,7 @@ export const MessMenuPage: React.FC = () => {
       </div>
 
       {/* Edit Day Modal */}
-      {editingDay && (
+      {!readOnly && editingDay && (
         <div
           style={{
             position: 'fixed',

@@ -17,3 +17,4 @@ C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Infrastructure\obj\Debug\net8.0\HostelManagement.Infrastructure.pdb
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Infrastructure\obj\Debug\net8.0\HostelManagement.Infrastructure.genruntimeconfig.cache
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Infrastructure\obj\Debug\net8.0\ref\HostelManagement.Infrastructure.dll
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.Infrastructure\obj\Debug\net8.0\HostelManagement.Infrastructure.sourcelink.json

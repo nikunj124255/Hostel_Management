@@ -21,7 +21,7 @@ public static class DatabaseSeeder
         await dbContext.Database.EnsureCreatedAsync();
 
         // 1. Seed Roles
-        string[] roles = ["ADMIN", "SUPERVISOR", "STUDENT"];
+        string[] roles = ["ADMIN", "SUPERVISOR", "MESS_INCHARGE", "WARDEN", "STUDENT"];
         foreach (var role in roles)
         {
             if (!await roleManager.RoleExistsAsync(role))

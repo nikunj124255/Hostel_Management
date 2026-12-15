@@ -39,6 +39,7 @@ public static class PersistenceStore
         public List<Bed> Beds { get; set; } = new();
         public List<ApplicationUser> StudentUsers { get; set; } = new();
         public List<IdentityUserRole<Guid>> StudentUserRoles { get; set; } = new();
+        public List<SupervisorBuilding> SupervisorBuildings { get; set; } = new();
         public List<Student> Students { get; set; } = new();
         public List<RoomAssignment> RoomAssignments { get; set; } = new();
         public List<RentInvoice> RentInvoices { get; set; } = new();
@@ -143,6 +144,13 @@ public static class PersistenceStore
                 db.Students.AddRange(snapshot.Students);
             }
 
+            if (!db.SupervisorBuildings.Any() && snapshot.SupervisorBuildings.Count > 0)
+            {
+                foreach (var sb in snapshot.SupervisorBuildings)
+                    sb.Building = null!;
+                db.SupervisorBuildings.AddRange(snapshot.SupervisorBuildings);
+            }
+
             if (!db.RoomAssignments.Any() && snapshot.RoomAssignments.Count > 0)
             {
                 foreach (var a in snapshot.RoomAssignments)
@@ -198,11 +206,11 @@ public static class PersistenceStore
 
         try
         {
-            var studentUsers = db.Users
+            var nonAdminUsers = db.Users
                 .AsNoTracking()
-                .Where(u => u.UserRole == UserRole.STUDENT)
+                .Where(u => u.UserRole != UserRole.ADMIN)
                 .ToList();
-            var studentUserIds = studentUsers.Select(u => u.Id).ToHashSet();
+            var nonAdminUserIds = nonAdminUsers.Select(u => u.Id).ToHashSet();
 
             var snapshot = new SnapshotDto
             {
@@ -211,11 +219,12 @@ public static class PersistenceStore
                 Floors = db.Floors.AsNoTracking().ToList(),
                 Rooms = db.Rooms.AsNoTracking().ToList(),
                 Beds = db.Beds.AsNoTracking().ToList(),
-                StudentUsers = studentUsers,
+                StudentUsers = nonAdminUsers,
                 StudentUserRoles = db.UserRoles
                     .AsNoTracking()
-                    .Where(ur => studentUserIds.Contains(ur.UserId))
+                    .Where(ur => nonAdminUserIds.Contains(ur.UserId))
                     .ToList(),
+                SupervisorBuildings = db.SupervisorBuildings.AsNoTracking().ToList(),
                 Students = db.Students.AsNoTracking().ToList(),
                 RoomAssignments = db.RoomAssignments.AsNoTracking().ToList(),
                 RentInvoices = db.RentInvoices.AsNoTracking().ToList(),

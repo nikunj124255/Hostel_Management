@@ -3,7 +3,7 @@ export interface UserProfile {
   email: string;
   firstName: string;
   lastName: string;
-  role: 'ADMIN' | 'SUPERVISOR' | 'STUDENT';
+  role: 'ADMIN' | 'SUPERVISOR' | 'MESS_INCHARGE' | 'WARDEN' | 'STUDENT';
   assignedBuildingIds: string[];
 }
 
@@ -90,6 +90,10 @@ export interface Building {
   hasMess?: boolean;
   photoUrl?: string | null;
   roomPhotos?: string[];
+  wardenName?: string | null;
+  wardenPhone?: string | null;
+  wardenEmail?: string | null;
+  totalBlocks?: number;
 }
 
 export interface RentInvoice {

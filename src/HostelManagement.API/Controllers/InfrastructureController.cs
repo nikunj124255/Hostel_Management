@@ -19,7 +19,7 @@ public class InfrastructureController : ControllerBase
         _infrastructureService = infrastructureService;
     }
 
-    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR,WARDEN")]
     [HttpGet("hostels")]
     public async Task<ActionResult<List<HostelDto>>> GetHostels()
     {
@@ -35,7 +35,7 @@ public class InfrastructureController : ControllerBase
         return CreatedAtAction(nameof(GetHostels), new { id = hostel.Id }, hostel);
     }
 
-    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR,WARDEN")]
     [HttpGet("buildings")]
     public async Task<ActionResult<List<BuildingDto>>> GetBuildings()
     {
@@ -67,6 +67,22 @@ public class InfrastructureController : ControllerBase
         return Ok(building);
     }
 
+    [Authorize(Roles = "ADMIN")]
+    [HttpPut("buildings/{buildingId}/capacity")]
+    public async Task<ActionResult<BuildingDto>> UpdateBuildingCapacity(Guid buildingId, [FromBody] UpdateBuildingCapacityDto dto)
+    {
+        var building = await _infrastructureService.UpdateBuildingCapacityAsync(buildingId, dto);
+        return Ok(building);
+    }
+
+    [Authorize(Roles = "ADMIN")]
+    [HttpDelete("buildings/{buildingId}")]
+    public async Task<ActionResult> DeleteBuilding(Guid buildingId)
+    {
+        await _infrastructureService.DeleteBuildingAsync(buildingId);
+        return Ok(new { message = "Building permanently deleted." });
+    }
+
     [Authorize(Policy = "BuildingAccess")]
     [HttpGet("buildings/{buildingId}/map")]
     public async Task<ActionResult<BuildingMapDto>> GetBuildingMap(Guid buildingId)
@@ -91,7 +107,7 @@ public class InfrastructureController : ControllerBase
         return Ok(bed);
     }
 
-    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR,WARDEN")]
     [HttpGet("occupancy")]
     public async Task<ActionResult<OccupancyStatsDto>> GetOccupancyStats()
     {

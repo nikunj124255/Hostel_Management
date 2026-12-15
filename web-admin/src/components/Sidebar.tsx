@@ -12,38 +12,56 @@ import {
   BarChart3,
   Settings,
   Home,
+  KeyRound,
+  Shirt,
 } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface SidebarProps {
   activeTab: string;
+  userRole?: string;
   onSelectTab: (tab: string) => void;
+  pendingPortalCount?: number;
+  pendingLaundryCount?: number;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onSelectTab }) => {
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
-    { id: 'buildings', label: 'Buildings & Rooms', icon: Building2 },
-    { id: 'allocations', label: 'Bed Allocation', icon: BedDouble },
-    { id: 'students', label: 'Students', icon: Users },
-    { id: 'billing', label: 'Billing & Payments', icon: Wallet },
-    { id: 'mess', label: 'Mess Facility', icon: Utensils },
-    { id: 'complaints', label: 'Complaints & Maintenance', icon: ClipboardList },
-    { id: 'visitors', label: 'Visitor Management', icon: UserCheck },
-    { id: 'leaves', label: 'Leave Management', icon: CalendarCheck },
-    { id: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
-    { id: 'settings', label: 'Settings & Roles', icon: Settings },
+export const Sidebar: React.FC<SidebarProps> = ({
+  activeTab,
+  userRole = 'ADMIN',
+  onSelectTab,
+  pendingPortalCount = 0,
+  pendingLaundryCount = 0,
+}) => {
+  const { t } = useLanguage();
+  const allNavItems = [
+    { id: 'dashboard', label: t('nav.dashboard'), icon: LayoutGrid, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN', 'MESS_INCHARGE'] },
+    { id: 'buildings', label: t('nav.buildings'), icon: Building2, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN'] },
+    { id: 'allocations', label: t('nav.allocations'), icon: BedDouble, roles: ['ADMIN'] },
+    { id: 'students', label: t('nav.students'), icon: Users, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN'] },
+    { id: 'student-portal', label: t('nav.studentPortal'), icon: KeyRound, roles: ['ADMIN'] },
+    { id: 'billing', label: t('nav.billing'), icon: Wallet, roles: ['ADMIN'] },
+    { id: 'mess', label: t('nav.mess'), icon: Utensils, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN', 'MESS_INCHARGE'] },
+    { id: 'laundry', label: t('nav.laundry'), icon: Shirt, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN'] },
+    { id: 'complaints', label: t('nav.complaints'), icon: ClipboardList, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN'] },
+    { id: 'visitors', label: t('nav.visitors'), icon: UserCheck, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN'] },
+    { id: 'leaves', label: t('nav.leaves'), icon: CalendarCheck, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN'] },
+    { id: 'reports', label: t('nav.reports'), icon: BarChart3, roles: ['ADMIN', 'SUPERVISOR', 'WARDEN'] },
+    { id: 'settings', label: t('nav.settings'), icon: Settings, roles: ['ADMIN'] },
   ];
+
+  const navItems = allNavItems.filter((item) => item.roles.includes(userRole));
 
   return (
     <aside
       style={{
         width: '256px',
-        minHeight: '100vh',
+        height: '100vh',
         background: '#ffffff',
         borderRight: '1px solid #e5e7eb',
         display: 'flex',
         flexDirection: 'column',
         flexShrink: 0,
+        overflow: 'hidden',
       }}
     >
       {/* Brand Header */}
@@ -75,10 +93,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onSelectTab }) => {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
           <span style={{ color: '#111827', fontWeight: 700, fontSize: '0.98rem' }}>
-            Hostel
+            {t('brand.hostel')}
           </span>
           <span style={{ color: '#1d4ed8', fontWeight: 600, fontSize: '0.85rem' }}>
-            Manager
+            {t('brand.manager')}
           </span>
         </div>
       </div>
@@ -130,9 +148,48 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, onSelectTab }) => {
                 strokeWidth={isActive ? 2.3 : 1.9}
                 style={{ flexShrink: 0 }}
               />
-              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
                 {item.label}
               </span>
+              {item.id === 'student-portal' && pendingPortalCount > 0 && (
+                <span
+                  style={{
+                    minWidth: '20px',
+                    height: '20px',
+                    padding: '0 6px',
+                    borderRadius: '9999px',
+                    background: '#ef4444',
+                    color: '#ffffff',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {pendingPortalCount}
+                </span>
+              )}
+              {item.id === 'laundry' && pendingLaundryCount > 0 && (
+                <span
+                  title="Active Student Laundry Pickup Requests"
+                  style={{
+                    minWidth: '20px',
+                    height: '20px',
+                    padding: '0 6px',
+                    borderRadius: '9999px',
+                    background: '#2563eb',
+                    color: '#ffffff',
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {pendingLaundryCount}
+                </span>
+              )}
             </button>
           );
         })}

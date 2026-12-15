@@ -30,5 +30,6 @@ public record RegisterUserDto(
     string LastName,
     string Role,
     string? RollNumber,
-    List<Guid>? AssignedBuildingIds
+    List<Guid>? AssignedBuildingIds,
+    string? PhoneNumber = null
 );

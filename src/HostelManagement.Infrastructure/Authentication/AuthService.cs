@@ -210,11 +210,13 @@ public class AuthService : IAuthService
         {
             UserName = request.Email,
             Email = request.Email,
+            PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim(),
             FirstName = request.FirstName,
             LastName = request.LastName,
             UserRole = roleEnum,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
+            StaffPassword = roleEnum != UserRole.STUDENT ? request.Password : null
         };
 
         var result = await _userManager.CreateAsync(user, request.Password);
@@ -233,7 +235,7 @@ public class AuthService : IAuthService
         await _userManager.AddToRoleAsync(user, roleName);
 
         // Handle Role specific setups
-        if (roleEnum == UserRole.SUPERVISOR && request.AssignedBuildingIds != null)
+        if ((roleEnum == UserRole.SUPERVISOR || roleEnum == UserRole.WARDEN) && request.AssignedBuildingIds != null)
         {
             foreach (var bldId in request.AssignedBuildingIds)
             {

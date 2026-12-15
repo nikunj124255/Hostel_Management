@@ -18,6 +18,8 @@ public interface IInfrastructureService
     Task<BuildingDto> GetBuildingByIdAsync(Guid buildingId);
     Task<BuildingDto> CreateBuildingAsync(CreateBuildingDto dto);
     Task<BuildingDto> UpdateBuildingAsync(Guid buildingId, UpdateBuildingDto dto);
+    Task<BuildingDto> UpdateBuildingCapacityAsync(Guid buildingId, UpdateBuildingCapacityDto dto);
+    Task DeleteBuildingAsync(Guid buildingId);
 
     // Interactive Map Hierarchy
     Task<BuildingMapDto> GetBuildingMapAsync(Guid buildingId);

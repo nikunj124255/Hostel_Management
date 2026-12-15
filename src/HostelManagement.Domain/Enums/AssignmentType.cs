@@ -4,5 +4,6 @@ public enum AssignmentType
 {
     INITIAL,
     TRANSFER,
-    VACATED
+    VACATED,
+    RENEWAL
 }
