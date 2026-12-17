@@ -15,127 +15,63 @@ export interface MessDayMenu {
 const DEFAULT_MESS_MENU: MessDayMenu[] = [
   {
     dayNumber: 1,
-    dayLabel: 'Monday Day 1',
-    breakfast: 'Dal Paratha, Tea & Milk, Achar, Chutney, Corn Flakes',
-    lunch: 'Kadi Pakoda, Hing Jeera Aloo, Jeera Rice, Roti, Salad',
-    eveningSnacks: 'Cole Slaw Sandwich',
-    dinner: 'Dal Panchmel, Baigan Bharta, Corn Peas Pulao',
+    dayLabel: 'Monday',
+    breakfast: 'Plain Paratha, Aloo Bhaji, Tea & Milk, Achar, Chutney, Corn Flakes',
+    lunch: 'Rajma Masala, Soya Saag Aloo, Roti, Salad, Raita, Plain Rice',
+    eveningSnacks: 'Veg Chowmein, Veg Lung Fung',
+    dinner: 'Dal Panchmel, Salad, Gobhi Aloo, Rice, Roti',
   },
   {
     dayNumber: 2,
-    dayLabel: 'Tuesday Day 2',
-    breakfast: 'Wada, Two Chutneys, Tea, Milk, Bread, Butter, Corn Flakes',
-    lunch: 'Rajma Raseela, Corn, Aloo Badi, Raita, Plain Rice, Roti',
-    eveningSnacks: 'Aloo Patties, Ketchup, Tea',
-    dinner: 'Masoor Dal, Mix Veg, Jeera Rice, Roti, Salad, Gulab Jamun',
+    dayLabel: 'Tuesday',
+    breakfast: 'Paneer Paratha, Chutneys, Curd, Achar, Tea, Milk, Bread, Butter, Corn Flakes',
+    lunch: 'Vegetarian Biryani, Raita, Yellow Dal, Roti, Salad',
+    eveningSnacks: 'Samosa, Tea',
+    dinner: 'Masoor Dal, Mix Veg, Rice, Roti, Salad, Jalebi',
   },
   {
     dayNumber: 3,
-    dayLabel: 'Wednesday Day 3',
-    breakfast: 'Aloo Paratha, Curd, Tea, Milk, Achar, Corn Flakes',
-    lunch: 'Moong Dal Tadka, Arbi Aloo Masala, Jeera Pulao, Raita',
-    eveningSnacks: 'Veg Cutlets',
-    dinner: 'Urad Chilka, Paneer Butter Masala, Murg Makhani, Rice, Roti',
+    dayLabel: 'Wednesday',
+    breakfast: 'Bread Omelette, Aloo Sandwich, Tomato Ketchup, Corn Flakes',
+    lunch: 'Kadi Pakoda, Jeera Aloo, Rice, Roti',
+    eveningSnacks: 'Pasta White Sauce, Hot & Sour Soup',
+    dinner: 'Mix Dal, Kadhai Paneer, Murg Curry, Rice, Roti',
   },
   {
     dayNumber: 4,
-    dayLabel: 'Thursday Day 4',
+    dayLabel: 'Thursday',
     breakfast: 'Idli with Sambhar, Tea, Milk, Tomato Chutney, Corn Flakes',
     lunch: 'Poori, Chole, Khata Meetha Kadu, Rice, Salad, Chanch',
-    eveningSnacks: 'Samosa',
-    dinner: 'Masoor Dal, Palak Makai, Plain Rice, Roti, Salad, Suji Halwa',
+    eveningSnacks: 'Maggi, Tea',
+    dinner: 'Aloo Bhujiya, Rice, Dal Makhani, Roti, Salad, Suji Halwa',
   },
   {
     dayNumber: 5,
-    dayLabel: 'Friday Day 5',
-    breakfast: 'Methi Paratha, Tea, Milk, Achar, Chutney, Corn Flakes',
-    lunch: 'Mix Dal Tadka, Dum Aloo, Hing Jeera Pulao, Raita',
-    eveningSnacks: 'French Fries',
+    dayLabel: 'Friday',
+    breakfast: 'Aloo Paratha, Tea, Milk, Achar, Chutney, Corn Flakes',
+    lunch: 'Mix Dal Tadka, Dum Aloo, Rice, Raita, Roti',
+    eveningSnacks: 'Bread Pakoda, Chutney, Tea',
     dinner: 'Egg Curry, Paneer Bhurji, Chana Malka Dal, Plain Rice, Roti',
   },
   {
     dayNumber: 6,
-    dayLabel: 'Saturday Day 6',
-    breakfast: 'Pav Bhaji, Tea, Milk, Onion, Butter, Corn Flakes',
-    lunch: 'Veg Biryani, Raita, Punjabi Dal, Roti, Salad',
-    eveningSnacks: 'Macaroni, Tea',
-    dinner: 'Mix Dal, Lauki Kofta, Jeera Rice, Roti, Jalebi',
+    dayLabel: 'Saturday',
+    breakfast: 'Methi Paratha, Curd, Tea, Milk, Achar, Corn Flakes',
+    lunch: 'Rajasthani Dal, Arbi Aloo Masala, Jeera Pulao, Raita',
+    eveningSnacks: 'Vada Pav, Tea',
+    dinner: 'Urad Dal Tadka, Lauki Kofta, Jeera Rice, Roti, Gulab Jamun',
   },
   {
     dayNumber: 7,
-    dayLabel: 'Sunday Day 7',
-    breakfast: 'Seviyan Upma, Bread Butter, Chutney, Tea, Milk, Corn Flakes',
-    lunch: 'Chole, Bhature, Rice, Raita, Ring Onion, Masala Chanch',
-    eveningSnacks: 'Aloo Tikki Chat',
+    dayLabel: 'Sunday',
+    breakfast: 'Poha Masala, Bread Butter, Chutney, Tea, Milk, Corn Flakes',
+    lunch: 'Chole, Bhature, Rice, Raita, Salad, Masala Chanch',
+    eveningSnacks: 'French Fries, Tea',
     dinner: 'Chicken Lababdaar, Paneer Do Piyaza, Plain Rice, Roti, Salad',
-  },
-  {
-    dayNumber: 8,
-    dayLabel: 'Monday Day 8',
-    breakfast: 'Bread Omelette, Aloo Sandwich, Tomato Ketchup, Corn Flakes',
-    lunch: 'Tadka Moong Dal, Mattar Aloo, Plain Rice, Roti, Raita',
-    eveningSnacks: 'Mix Veg Pakoda',
-    dinner: 'Dal Makhanni, Mattar Aloo, Plain Rice, Roti',
-  },
-  {
-    dayNumber: 9,
-    dayLabel: 'Tuesday Day 9',
-    breakfast: 'Lobiyan Dal Paratha, Curd, Chutney, Tea, Milk, Corn Flakes',
-    lunch: 'Kale Chana, Aloo Capsicum Masala, Plain Rice, Roti, Raita, Salad',
-    eveningSnacks: 'Aloo Papdi Chaat, Tea',
-    dinner: 'Chilly Mushroom, Fried Rice, Lauki Chana Dal, Roti, Kesari Kheer',
-  },
-  {
-    dayNumber: 10,
-    dayLabel: 'Wednesday Day 10',
-    breakfast: 'Uttapam with Sambhar, Tea, Milk, Tomato Chutney, Corn Flakes',
-    lunch: 'Tor Dal, Chatpate Aloo Dhaniya, Plain Rice, Missi Roti',
-    eveningSnacks: 'Maggi, Tea',
-    dinner: 'Chicken Curry, Paneer Tawa Khurchan Do Piyaza, Plain Rice, Roti, Salad',
-  },
-  {
-    dayNumber: 11,
-    dayLabel: 'Thursday Day 11',
-    breakfast: 'Poha Masala, Tomato Ketchup, Tea, Milk, Achar, Curd, Corn Flakes',
-    lunch: 'Methi Aloo, Hing Dal Tadka, Plain Rice, Roti, Salad',
-    eveningSnacks: 'Veg Noodles, Tea',
-    dinner: 'Veg Kofta, Dal Mix, Plain Rice, Roti, Salad, Shahi Tukda',
-  },
-  {
-    dayNumber: 12,
-    dayLabel: 'Friday Day 12',
-    breakfast: 'Chole Kulche, Onion, Achar, Tea, Milk, Corn Flakes',
-    lunch: 'Subz Soya Biryani, Raita, Dal Tadka, Roti, Salad',
-    eveningSnacks: 'Ragda Patties, Tea',
-    dinner: 'Egg Bhurji, Paneer Kadhai, Plain Rice, Roti, Salad',
-  },
-  {
-    dayNumber: 13,
-    dayLabel: 'Saturday Day 13',
-    breakfast: 'Poori Bhaji, Tea, Milk, Achar, Corn Flakes',
-    lunch: 'Methi Mattar Corn, Lasooni Dal, Plain Rice, Roti, Raita, Salad',
-    eveningSnacks: 'Bread Pakoda, Chutney, Tea',
-    dinner: 'Sarso Ka Saag, Dal Dhaba, Plain Rice, Besan Roti, Fruit Custard',
-  },
-  {
-    dayNumber: 14,
-    dayLabel: 'Sunday Day 14',
-    breakfast: 'Mix Paratha, Achar, Tea, Milk, Corn Flakes',
-    lunch: 'Yellow Dal, Kathal Masala, Tadka, Rice, Roti, Raita',
-    eveningSnacks: 'Vada Pav, Tea',
-    dinner: 'Chicken Dumpukht, Paneer Handi, Masoor Malka Dal, Rice, Roti',
-  },
-  {
-    dayNumber: 15,
-    dayLabel: 'Monday Day 15',
-    breakfast: 'Sev Bhaji with Plain Paratha, Tea, Milk, Achar, Corn Flakes',
-    lunch: 'Chole, Bhature, Rice, Raita, Ring Onion, Masala Chanch',
-    eveningSnacks: 'Burger, Tea',
-    dinner: 'Palak Kofta, Mix Dal, Veg Pulao, Roti',
   },
 ];
 
-const STORAGE_KEY = 'greenview_mess_menu_v1';
+const STORAGE_KEY = 'hostel_mess_menu_v2';
 
 export const MessMenuPage: React.FC<{ readOnly?: boolean }> = ({ readOnly = false }) => {
   const { t } = useLanguage();
@@ -194,8 +130,8 @@ export const MessMenuPage: React.FC<{ readOnly?: boolean }> = ({ readOnly = fals
 
   const filteredMenu = useMemo(() => {
     return menu.filter((item) => {
-      if (weekFilter === 'WEEK1' && item.dayNumber > 7) return false;
-      if (weekFilter === 'WEEK2' && item.dayNumber < 8) return false;
+      if (weekFilter === 'WEEK1' && item.dayNumber > 5) return false;
+      if (weekFilter === 'WEEK2' && item.dayNumber < 6) return false;
       const q = dishQuery.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -228,9 +164,15 @@ export const MessMenuPage: React.FC<{ readOnly?: boolean }> = ({ readOnly = fals
     loadSchedule();
   };
 
-  const handleResetMenu = () => {
-    setMenu(DEFAULT_MESS_MENU);
+  const handleResetMenu = async () => {
+    try {
+      const res = await api.post<MessDayMenu[]>('/mess/menu/reset');
+      setMenu(res.data || DEFAULT_MESS_MENU);
+    } catch {
+      setMenu(DEFAULT_MESS_MENU);
+    }
     localStorage.removeItem(STORAGE_KEY);
+    loadSchedule();
   };
 
   return (
@@ -259,7 +201,8 @@ export const MessMenuPage: React.FC<{ readOnly?: boolean }> = ({ readOnly = fals
               {tAdmin('mess.title', 'Mess Menu')}
             </h2>
             <p style={{ fontSize: '0.875rem', color: '#6b7280', marginTop: '2px' }}>
-              15-Day Rotational Mess Proposal Menu • Effective Date: 12/10/2026
+              Weekly Mess Proposal Menu (Mon – Sun) • Effective Date: 02/11/2026 •{' '}
+              <strong>{readOnly ? 'View Only (Editable by Supervisors Only)' : 'Supervisor Edit Mode'}</strong>
             </p>
           </div>
         </div>
@@ -361,9 +304,9 @@ export const MessMenuPage: React.FC<{ readOnly?: boolean }> = ({ readOnly = fals
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {(
             [
-              { id: 'ALL', label: 'All 15 Days' },
-              { id: 'WEEK1', label: 'Days 1 – 7' },
-              { id: 'WEEK2', label: 'Days 8 – 15' },
+              { id: 'ALL', label: 'All 7 Days (Mon – Sun)' },
+              { id: 'WEEK1', label: 'Weekdays (Mon – Fri)' },
+              { id: 'WEEK2', label: 'Weekend (Sat – Sun)' },
             ] as const
           ).map((tab) => (
             <button

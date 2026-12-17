@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 
 namespace HostelManagement.API.Controllers;
@@ -29,7 +32,15 @@ public class MessController : ControllerBase
         string Dinner
     );
 
-    private static readonly DateTime CycleStartDate = new(2026, 10, 12);
+    private static readonly object MenuFileLock = new();
+    private readonly string _menuFilePath;
+
+    public MessController(IWebHostEnvironment env)
+    {
+        var dataDir = Path.Combine(env.ContentRootPath, "Data");
+        Directory.CreateDirectory(dataDir);
+        _menuFilePath = Path.Combine(dataDir, "mess_menu_v2.json");
+    }
 
     private static readonly List<MealTimingInfo> MealTimings = new()
     {
@@ -39,30 +50,112 @@ public class MessController : ControllerBase
         new("Dinner", "07:30 PM – 09:30 PM", new TimeSpan(19, 30, 0), new TimeSpan(21, 30, 0)),
     };
 
-    private static readonly List<MessDayItem> MenuDays = new()
+    private static List<MessDayItem> CreateDefaultMenu() => new()
     {
-        new() { DayNumber = 1, DayLabel = "Monday Day 1", Breakfast = "Dal Paratha, Tea & Milk, Achar, Chutney, Corn Flakes", Lunch = "Kadi Pakoda, Hing Jeera Aloo, Jeera Rice, Roti, Salad", EveningSnacks = "Cole Slaw Sandwich", Dinner = "Dal Panchmel, Baigan Bharta, Corn Peas Pulao" },
-        new() { DayNumber = 2, DayLabel = "Tuesday Day 2", Breakfast = "Wada, Two Chutneys, Tea, Milk, Bread, Butter, Corn Flakes", Lunch = "Rajma Raseela, Corn, Aloo Badi, Raita, Plain Rice, Roti", EveningSnacks = "Aloo Patties, Ketchup, Tea", Dinner = "Masoor Dal, Mix Veg, Jeera Rice, Roti, Salad, Gulab Jamun" },
-        new() { DayNumber = 3, DayLabel = "Wednesday Day 3", Breakfast = "Aloo Paratha, Curd, Tea, Milk, Achar, Corn Flakes", Lunch = "Moong Dal Tadka, Arbi Aloo Masala, Jeera Pulao, Raita", EveningSnacks = "Veg Cutlets", Dinner = "Urad Chilka, Paneer Butter Masala, Murg Makhani, Rice, Roti" },
-        new() { DayNumber = 4, DayLabel = "Thursday Day 4", Breakfast = "Idli with Sambhar, Tea, Milk, Tomato Chutney, Corn Flakes", Lunch = "Poori, Chole, Khata Meetha Kadu, Rice, Salad, Chanch", EveningSnacks = "Samosa", Dinner = "Masoor Dal, Palak Makai, Plain Rice, Roti, Salad, Suji Halwa" },
-        new() { DayNumber = 5, DayLabel = "Friday Day 5", Breakfast = "Methi Paratha, Tea, Milk, Achar, Chutney, Corn Flakes", Lunch = "Mix Dal Tadka, Dum Aloo, Hing Jeera Pulao, Raita", EveningSnacks = "French Fries", Dinner = "Egg Curry, Paneer Bhurji, Chana Malka Dal, Plain Rice, Roti" },
-        new() { DayNumber = 6, DayLabel = "Saturday Day 6", Breakfast = "Pav Bhaji, Tea, Milk, Onion, Butter, Corn Flakes", Lunch = "Veg Biryani, Raita, Punjabi Dal, Roti, Salad", EveningSnacks = "Macaroni, Tea", Dinner = "Mix Dal, Lauki Kofta, Jeera Rice, Roti, Jalebi" },
-        new() { DayNumber = 7, DayLabel = "Sunday Day 7", Breakfast = "Seviyan Upma, Bread Butter, Chutney, Tea, Milk, Corn Flakes", Lunch = "Chole, Bhature, Rice, Raita, Ring Onion, Masala Chanch", EveningSnacks = "Aloo Tikki Chat", Dinner = "Chicken Lababdaar, Paneer Do Piyaza, Plain Rice, Roti, Salad" },
-        new() { DayNumber = 8, DayLabel = "Monday Day 8", Breakfast = "Bread Omelette, Aloo Sandwich, Tomato Ketchup, Corn Flakes", Lunch = "Tadka Moong Dal, Mattar Aloo, Plain Rice, Roti, Raita", EveningSnacks = "Mix Veg Pakoda", Dinner = "Dal Makhanni, Mattar Aloo, Plain Rice, Roti" },
-        new() { DayNumber = 9, DayLabel = "Tuesday Day 9", Breakfast = "Lobiyan Dal Paratha, Curd, Chutney, Tea, Milk, Corn Flakes", Lunch = "Kale Chana, Aloo Capsicum Masala, Plain Rice, Roti, Raita, Salad", EveningSnacks = "Aloo Papdi Chaat, Tea", Dinner = "Chilly Mushroom, Fried Rice, Lauki Chana Dal, Roti, Kesari Kheer" },
-        new() { DayNumber = 10, DayLabel = "Wednesday Day 10", Breakfast = "Uttapam with Sambhar, Tea, Milk, Tomato Chutney, Corn Flakes", Lunch = "Tor Dal, Chatpate Aloo Dhaniya, Plain Rice, Missi Roti", EveningSnacks = "Maggi, Tea", Dinner = "Chicken Curry, Paneer Tawa Khurchan Do Piyaza, Plain Rice, Roti, Salad" },
-        new() { DayNumber = 11, DayLabel = "Thursday Day 11", Breakfast = "Poha Masala, Tomato Ketchup, Tea, Milk, Achar, Curd, Corn Flakes", Lunch = "Methi Aloo, Hing Dal Tadka, Plain Rice, Roti, Salad", EveningSnacks = "Veg Noodles, Tea", Dinner = "Veg Kofta, Dal Mix, Plain Rice, Roti, Salad, Shahi Tukda" },
-        new() { DayNumber = 12, DayLabel = "Friday Day 12", Breakfast = "Chole Kulche, Onion, Achar, Tea, Milk, Corn Flakes", Lunch = "Subz Soya Biryani, Raita, Dal Tadka, Roti, Salad", EveningSnacks = "Ragda Patties, Tea", Dinner = "Egg Bhurji, Paneer Kadhai, Plain Rice, Roti, Salad" },
-        new() { DayNumber = 13, DayLabel = "Saturday Day 13", Breakfast = "Poori Bhaji, Tea, Milk, Achar, Corn Flakes", Lunch = "Methi Mattar Corn, Lasooni Dal, Plain Rice, Roti, Raita, Salad", EveningSnacks = "Bread Pakoda, Chutney, Tea", Dinner = "Sarso Ka Saag, Dal Dhaba, Plain Rice, Besan Roti, Fruit Custard" },
-        new() { DayNumber = 14, DayLabel = "Sunday Day 14", Breakfast = "Mix Paratha, Achar, Tea, Milk, Corn Flakes", Lunch = "Yellow Dal, Kathal Masala, Tadka, Rice, Roti, Raita", EveningSnacks = "Vada Pav, Tea", Dinner = "Chicken Dumpukht, Paneer Handi, Masoor Malka Dal, Rice, Roti" },
-        new() { DayNumber = 15, DayLabel = "Monday Day 15", Breakfast = "Sev Bhaji with Plain Paratha, Tea, Milk, Achar, Corn Flakes", Lunch = "Chole, Bhature, Rice, Raita, Ring Onion, Masala Chanch", EveningSnacks = "Burger, Tea", Dinner = "Palak Kofta, Mix Dal, Veg Pulao, Roti" },
+        new()
+        {
+            DayNumber = 1,
+            DayLabel = "Monday",
+            Breakfast = "Plain Paratha, Aloo Bhaji, Tea & Milk, Achar, Chutney, Corn Flakes",
+            Lunch = "Rajma Masala, Soya Saag Aloo, Roti, Salad, Raita, Plain Rice",
+            EveningSnacks = "Veg Chowmein, Veg Lung Fung",
+            Dinner = "Dal Panchmel, Salad, Gobhi Aloo, Rice, Roti"
+        },
+        new()
+        {
+            DayNumber = 2,
+            DayLabel = "Tuesday",
+            Breakfast = "Paneer Paratha, Chutneys, Curd, Achar, Tea, Milk, Bread, Butter, Corn Flakes",
+            Lunch = "Vegetarian Biryani, Raita, Yellow Dal, Roti, Salad",
+            EveningSnacks = "Samosa, Tea",
+            Dinner = "Masoor Dal, Mix Veg, Rice, Roti, Salad, Jalebi"
+        },
+        new()
+        {
+            DayNumber = 3,
+            DayLabel = "Wednesday",
+            Breakfast = "Bread Omelette, Aloo Sandwich, Tomato Ketchup, Corn Flakes",
+            Lunch = "Kadi Pakoda, Jeera Aloo, Rice, Roti",
+            EveningSnacks = "Pasta White Sauce, Hot & Sour Soup",
+            Dinner = "Mix Dal, Kadhai Paneer, Murg Curry, Rice, Roti"
+        },
+        new()
+        {
+            DayNumber = 4,
+            DayLabel = "Thursday",
+            Breakfast = "Idli with Sambhar, Tea, Milk, Tomato Chutney, Corn Flakes",
+            Lunch = "Poori, Chole, Khata Meetha Kadu, Rice, Salad, Chanch",
+            EveningSnacks = "Maggi, Tea",
+            Dinner = "Aloo Bhujiya, Rice, Dal Makhani, Roti, Salad, Suji Halwa"
+        },
+        new()
+        {
+            DayNumber = 5,
+            DayLabel = "Friday",
+            Breakfast = "Aloo Paratha, Tea, Milk, Achar, Chutney, Corn Flakes",
+            Lunch = "Mix Dal Tadka, Dum Aloo, Rice, Raita, Roti",
+            EveningSnacks = "Bread Pakoda, Chutney, Tea",
+            Dinner = "Egg Curry, Paneer Bhurji, Chana Malka Dal, Plain Rice, Roti"
+        },
+        new()
+        {
+            DayNumber = 6,
+            DayLabel = "Saturday",
+            Breakfast = "Methi Paratha, Curd, Tea, Milk, Achar, Corn Flakes",
+            Lunch = "Rajasthani Dal, Arbi Aloo Masala, Jeera Pulao, Raita",
+            EveningSnacks = "Vada Pav, Tea",
+            Dinner = "Urad Dal Tadka, Lauki Kofta, Jeera Rice, Roti, Gulab Jamun"
+        },
+        new()
+        {
+            DayNumber = 7,
+            DayLabel = "Sunday",
+            Breakfast = "Poha Masala, Bread Butter, Chutney, Tea, Milk, Corn Flakes",
+            Lunch = "Chole, Bhature, Rice, Raita, Salad, Masala Chanch",
+            EveningSnacks = "French Fries, Tea",
+            Dinner = "Chicken Lababdaar, Paneer Do Piyaza, Plain Rice, Roti, Salad"
+        },
     };
 
-    private static int GetCycleDayNumber(DateTime date)
+    private List<MessDayItem> LoadMenu()
     {
-        var diffDays = (date.Date - CycleStartDate.Date).Days;
-        return ((diffDays % 15) + 15) % 15 + 1;
+        lock (MenuFileLock)
+        {
+            if (System.IO.File.Exists(_menuFilePath))
+            {
+                try
+                {
+                    var json = System.IO.File.ReadAllText(_menuFilePath);
+                    var list = JsonSerializer.Deserialize<List<MessDayItem>>(json, new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    });
+                    if (list != null && list.Count == 7)
+                        return list;
+                }
+                catch
+                {
+                    // fall back to default
+                }
+            }
+
+            var initial = CreateDefaultMenu();
+            SaveMenu(initial);
+            return initial;
+        }
     }
+
+    private void SaveMenu(List<MessDayItem> items)
+    {
+        lock (MenuFileLock)
+        {
+            var json = JsonSerializer.Serialize(items, new JsonSerializerOptions { WriteIndented = true });
+            System.IO.File.WriteAllText(_menuFilePath, json);
+        }
+    }
+
+    private static int GetCycleDayNumber(DateTime date) =>
+        date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
 
     private static string GetItemsForMeal(MessDayItem day, string mealType) => mealType switch
     {
@@ -87,8 +180,9 @@ public class MessController : ControllerBase
             now = now.Date + parsedTime;
         }
 
+        var menuDays = LoadMenu();
         int todayCycleDay = GetCycleDayNumber(now);
-        var todayMenu = MenuDays.First(d => d.DayNumber == todayCycleDay);
+        var todayMenu = menuDays.First(d => d.DayNumber == todayCycleDay);
         var currentTime = now.TimeOfDay;
 
         var todayMeals = MealTimings.Select(m =>
@@ -129,7 +223,7 @@ public class MessController : ControllerBase
         {
             var tomorrow = now.AddDays(1);
             int tomorrowCycleDay = GetCycleDayNumber(tomorrow);
-            var tomorrowMenu = MenuDays.First(d => d.DayNumber == tomorrowCycleDay);
+            var tomorrowMenu = menuDays.First(d => d.DayNumber == tomorrowCycleDay);
             var firstMeal = MealTimings[0];
 
             upcomingMeal = new
@@ -155,15 +249,16 @@ public class MessController : ControllerBase
             mealTimings = MealTimings.Select(m => new { mealType = m.MealType, timeRange = m.TimeRange }),
             upcomingMeal,
             todayMeals,
-            fullMenu = MenuDays
+            fullMenu = menuDays
         });
     }
 
-    [Authorize(Roles = "ADMIN,MESS_INCHARGE")]
+    [Authorize(Roles = "SUPERVISOR")]
     [HttpPut("menu/{dayNumber:int}")]
     public ActionResult UpdateDayMenu(int dayNumber, [FromBody] UpdateMessDayRequest request)
     {
-        var day = MenuDays.FirstOrDefault(d => d.DayNumber == dayNumber);
+        var menuDays = LoadMenu();
+        var day = menuDays.FirstOrDefault(d => d.DayNumber == dayNumber);
         if (day == null) return NotFound(new { message = "Menu day not found." });
 
         day.Breakfast = request.Breakfast;
@@ -171,6 +266,16 @@ public class MessController : ControllerBase
         day.EveningSnacks = request.EveningSnacks;
         day.Dinner = request.Dinner;
 
+        SaveMenu(menuDays);
         return Ok(day);
+    }
+
+    [Authorize(Roles = "SUPERVISOR")]
+    [HttpPost("menu/reset")]
+    public ActionResult ResetMenu()
+    {
+        var defaults = CreateDefaultMenu();
+        SaveMenu(defaults);
+        return Ok(defaults);
     }
 }

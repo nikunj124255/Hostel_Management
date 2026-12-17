@@ -34,7 +34,9 @@ public record StudentSummaryDto(
     string? MotherName = null,
     string? MotherPhone = null,
     string? PhotoUrl = null,
-    List<Guid>? AdditionalBedIds = null
+    List<Guid>? AdditionalBedIds = null,
+    string? ContractType = "TEN_MONTH",
+    int? ContractMonths = null
 );
 
 public record AssignBedRequestDto(
@@ -53,7 +55,9 @@ public record AssignBedRequestDto(
     string? MotherName = null,
     string? MotherPhone = null,
     string? PhotoUrl = null,
-    List<Guid>? AdditionalBedIds = null
+    List<Guid>? AdditionalBedIds = null,
+    string? ContractType = "TEN_MONTH",
+    int? ContractMonths = null
 );
 public record UpdateStudentPhotoDto(string? PhotoUrl, bool RemovePhoto = false);
 public record UpdateStudentDetailsDto(

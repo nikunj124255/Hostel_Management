@@ -33,6 +33,14 @@ import {
   Utensils,
   Shirt,
   Clock,
+  Bell,
+  FileText,
+  RotateCcw,
+  Download,
+  Pencil,
+  Trash2,
+  EyeOff,
+  Lock,
 } from 'lucide-react';
 
 interface StudentRow {
@@ -1349,10 +1357,28 @@ export const SettingsRolesPage: React.FC<{ user: UserProfile | null; buildings?:
   const [savingStaffEdit, setSavingStaffEdit] = useState(false);
   const [staffEditMsg, setStaffEditMsg] = useState<{ text: string; isError?: boolean } | null>(null);
   const [copiedStaffField, setCopiedStaffField] = useState<string | null>(null);
+  const [settingsTab, setSettingsTab] = useState<'staff' | 'roles' | 'notifications' | 'audit'>('staff');
+  const [staffPhotoUrl, setStaffPhotoUrl] = useState<string | null>(null);
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
+  const [accessScopes, setAccessScopes] = useState({
+    manageData: true,
+    viewReports: true,
+    handleComplaints: false,
+  });
+  const [staffSearch, setStaffSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'SUPERVISOR' | 'WARDEN' | 'MESS_INCHARGE'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DISABLED'>('ALL');
+  const [notifPrefs, setNotifPrefs] = useState({
+    portalRequests: true,
+    laundryPickups: true,
+    overduePayments: true,
+    messUpdates: true,
+    complaintAlerts: true,
+  });
 
-  const openStaffDetails = (member: StaffAccount) => {
+  const openStaffDetails = (member: StaffAccount, startInEdit = false) => {
     setSelectedStaff(member);
-    setEditingStaff(false);
+    setEditingStaff(startInEdit);
     setEditStaffFirstName(member.firstName);
     setEditStaffLastName(member.lastName);
     setEditStaffEmail(member.email);
@@ -1485,225 +1511,744 @@ export const SettingsRolesPage: React.FC<{ user: UserProfile | null; buildings?:
     }
   };
 
+  const handleResetCreateForm = () => {
+    setFirstName('');
+    setLastName('');
+    setEmail('');
+    setPhoneNumber('');
+    setPassword('');
+    setRole('SUPERVISOR');
+    setSelectedBuildingIds([]);
+    setStaffPhotoUrl(null);
+    setAccessScopes({ manageData: true, viewReports: true, handleComplaints: false });
+    setFeedback(null);
+  };
+
+  const handleExportStaffCsv = () => {
+    const headers = ['Name', 'Email', 'Phone', 'Role', 'Assigned Buildings', 'Status'];
+    const rows = filteredStaff.map((m) => [
+      `${m.firstName} ${m.lastName}`.trim(),
+      m.email,
+      m.phoneNumber || '',
+      roleBadgeLabel(m.role),
+      m.role === 'MESS_INCHARGE'
+        ? 'Mess Module'
+        : m.assignedBuildingIds.length > 0
+          ? m.assignedBuildingIds
+              .map((id) => buildings.find((b) => b.id === id)?.name || id)
+              .join('; ')
+          : 'All Buildings (View)',
+      m.isActive ? 'Active' : 'Disabled',
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `staff_directory_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const filteredStaff = staff.filter((m) => {
+    if (roleFilter !== 'ALL' && m.role !== roleFilter) return false;
+    if (statusFilter === 'ACTIVE' && !m.isActive) return false;
+    if (statusFilter === 'DISABLED' && m.isActive) return false;
+    const q = staffSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      `${m.firstName} ${m.lastName}`.toLowerCase().includes(q) ||
+      m.email.toLowerCase().includes(q) ||
+      (m.phoneNumber || '').toLowerCase().includes(q)
+    );
+  });
+
   const roleBadgeLabel = (r: string) =>
     r === 'MESS_INCHARGE' ? 'Mess Incharge' : r === 'WARDEN' ? 'Warden' : 'Supervisor';
 
+  const roleBadgeColors = (r: string) => {
+    if (r === 'WARDEN') return { bg: '#f3e8ff', color: '#7e22ce' };
+    if (r === 'MESS_INCHARGE') return { bg: '#ffedd5', color: '#c2410c' };
+    return { bg: '#e0e7ff', color: '#3730a3' };
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: '#eff6ff', color: '#1d4ed8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <Settings size={20} />
-        </div>
-        <div>
-          <h2 style={{ fontSize: '1.55rem', fontWeight: 700, color: '#111827' }}>Settings &amp; Roles</h2>
-          <p style={{ fontSize: '0.85rem', color: '#6b7280' }}>
-            Create role-based authentication accounts for Supervisors, Mess Incharge, and Wardens only
-          </p>
-        </div>
-      </div>
-
-      {/* Create Staff Account (Supervisors, Mess Incharge, Wardens Only) */}
-      <form onSubmit={handleCreateStaff} style={{ ...cardStyle, padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', borderBottom: '1px solid #f1f5f9', paddingBottom: '10px' }}>
-          <div style={{ fontWeight: 700, fontSize: '1rem', color: '#111827', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ShieldCheck size={18} color="#1d4ed8" /> Create Role-Based Staff Account
-          </div>
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#1d4ed8', background: '#eff6ff', padding: '3px 10px', borderRadius: '9999px' }}>
-            Supervisors • Mess Incharge • Wardens Only
-          </span>
-        </div>
-
-        {feedback && (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      {/* Top Gradient Header Banner */}
+      <div
+        style={{
+          borderRadius: '16px',
+          padding: '20px 24px',
+          background: 'linear-gradient(135deg, #eff6ff 0%, #e0f2fe 55%, #dbeafe 100%)',
+          border: '1px solid #bfdbfe',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '14px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
           <div
             style={{
-              padding: '10px 14px',
-              borderRadius: '8px',
-              background: feedback.isError ? '#fef2f2' : '#ecfdf5',
-              border: `1px solid ${feedback.isError ? '#fecaca' : '#a7f3d0'}`,
-              color: feedback.isError ? '#dc2626' : '#047857',
-              fontSize: '0.84rem',
+              width: '48px',
+              height: '48px',
+              borderRadius: '14px',
+              background: '#dbeafe',
+              border: '1px solid #93c5fd',
+              color: '#1d4ed8',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
-            {feedback.text}
-          </div>
-        )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
-          <div>
-            <label style={labelStyle}>First Name *</label>
-            <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="e.g. Suresh" style={inputStyle} />
+            <Settings size={24} />
           </div>
           <div>
-            <label style={labelStyle}>Last Name *</label>
-            <input required value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="e.g. Sharma" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Staff Email *</label>
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@greenview.com" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Contact Number *</label>
-            <input type="tel" required value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="+91 98XXXXXXXX" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Password *</label>
-            <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="e.g. Staff@123" style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Staff Role *</label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as 'SUPERVISOR' | 'MESS_INCHARGE' | 'WARDEN')}
-              style={inputStyle}
-            >
-              <option value="SUPERVISOR">Supervisor</option>
-              <option value="MESS_INCHARGE">Mess Incharge</option>
-              <option value="WARDEN">Warden</option>
-            </select>
+            <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+              Settings &amp; Roles
+            </h2>
+            <p style={{ fontSize: '0.84rem', color: '#475569', margin: '2px 0 0 0' }}>
+              Manage system settings, roles and permissions
+            </p>
           </div>
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', opacity: 0.75 }}>
+          <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: '#93c5fd', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1d4ed8' }}>
+            <User size={18} />
+          </div>
+          <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#60a5fa', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff' }}>
+            <Users size={20} />
+          </div>
+          <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: '#bfdbfe', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1e40af' }}>
+            <ShieldCheck size={18} />
+          </div>
+        </div>
+      </div>
 
-        {role !== 'MESS_INCHARGE' && buildings.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={labelStyle}>Assign Buildings (Optional for Supervisor / Warden)</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '110px', overflowY: 'auto', padding: '8px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-              {buildings
-                .filter((b) => b.code !== 'MAIN-OFFICE')
-                .map((b) => {
-                  const selected = selectedBuildingIds.includes(b.id);
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => toggleBuilding(b.id)}
+      {/* Sub-Navigation Pill Tabs */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        {(
+          [
+            { id: 'staff', label: 'Staff Management', icon: Users },
+            { id: 'roles', label: 'Roles & Permissions', icon: ShieldCheck },
+            { id: 'notifications', label: 'Notification Settings', icon: Bell },
+            { id: 'audit', label: 'Audit Logs', icon: FileText },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = settingsTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSettingsTab(tab.id)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '9px 16px',
+                borderRadius: '9999px',
+                border: active ? '1px solid #1d4ed8' : '1px solid #e2e8f0',
+                background: active ? '#1d4ed8' : '#ffffff',
+                color: active ? '#ffffff' : '#334155',
+                fontSize: '0.83rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <Icon size={15} /> {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {settingsTab === 'staff' && (
+        <>
+          {/* Create Staff Account Card */}
+          <form onSubmit={handleCreateStaff} style={{ ...cardStyle, padding: '22px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #f1f5f9', paddingBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: '#eff6ff', color: '#1d4ed8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <PlusCircle size={18} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '1rem', color: '#111827' }}>Create Staff Account</div>
+                  <div style={{ fontSize: '0.76rem', color: '#64748b' }}>Add new staff member and assign access</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetCreateForm}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                <RotateCcw size={13} /> Reset Form
+              </button>
+            </div>
+
+            {feedback && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '8px',
+                  background: feedback.isError ? '#fef2f2' : '#ecfdf5',
+                  border: `1px solid ${feedback.isError ? '#fecaca' : '#a7f3d0'}`,
+                  color: feedback.isError ? '#dc2626' : '#047857',
+                  fontSize: '0.84rem',
+                }}
+              >
+                {feedback.text}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              {/* Left Avatar Upload */}
+              <div
+                style={{
+                  width: '148px',
+                  flexShrink: 0,
+                  padding: '16px 12px',
+                  borderRadius: '14px',
+                  border: '1.5px dashed #cbd5e1',
+                  background: '#f8fafc',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '8px',
+                  textAlign: 'center',
+                }}
+              >
+                <label style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+                  {staffPhotoUrl ? (
+                    <img
+                      src={staffPhotoUrl}
+                      alt="Staff preview"
+                      style={{ width: '74px', height: '74px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #93c5fd' }}
+                    />
+                  ) : (
+                    <div
                       style={{
-                        padding: '4px 10px',
-                        borderRadius: '9999px',
-                        border: `1px solid ${selected ? '#1d4ed8' : '#d1d5db'}`,
-                        background: selected ? '#eff6ff' : '#ffffff',
-                        color: selected ? '#1d4ed8' : '#4b5563',
-                        fontSize: '0.74rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
+                        width: '74px',
+                        height: '74px',
+                        borderRadius: '50%',
+                        background: '#dbeafe',
+                        color: '#2563eb',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
                       }}
                     >
-                      {selected ? '✓ ' : ''}{b.name}
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
-        )}
+                      <User size={34} />
+                    </div>
+                  )}
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1e293b' }}>Upload Photo</span>
+                  <span style={{ fontSize: '0.68rem', color: '#64748b' }}>
+                    (Optional)<br />JPG, PNG (Max 5MB)
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') setStaffPhotoUrl(reader.result);
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+              </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="submit" disabled={saving} className="btn btn-primary">
-            <PlusCircle size={16} /> {saving ? 'Creating Account...' : `Create ${roleBadgeLabel(role)}`}
-          </button>
-        </div>
-      </form>
-
-      {/* Staff Accounts Directory */}
-      <div style={{ ...cardStyle, overflowX: 'auto' }}>
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid #e5e7eb', fontWeight: 700, fontSize: '0.96rem', color: '#111827' }}>
-          Authorized Staff Accounts ({staff.length})
-        </div>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-          <thead>
-            <tr style={{ background: '#eff6ff', borderBottom: '1px solid #dbeafe' }}>
-              <th style={thStyle}>Name</th>
-              <th style={thStyle}>Email &amp; Contact</th>
-              <th style={thStyle}>Role</th>
-              <th style={thStyle}>Access Scope</th>
-              <th style={thStyle}>Status</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loadingStaff ? (
-              <tr>
-                <td colSpan={6} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
-                  Loading staff accounts...
-                </td>
-              </tr>
-            ) : staff.length === 0 ? (
-              <tr>
-                <td colSpan={6} style={{ padding: '28px', textAlign: 'center', color: '#6b7280' }}>
-                  No staff accounts created yet.
-                </td>
-              </tr>
-            ) : (
-              staff.map((m) => (
-                <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ ...tdStyle, fontWeight: 600, color: '#111827' }}>
-                    {m.firstName} {m.lastName}
-                  </td>
-                  <td style={tdStyle}>
-                    <div>{m.email}</div>
-                    {m.phoneNumber && (
-                      <div style={{ fontSize: '0.75rem', color: '#1d4ed8', fontWeight: 600 }}>{m.phoneNumber}</div>
-                    )}
-                  </td>
-                  <td style={tdStyle}>
-                    <span style={{ padding: '3px 10px', borderRadius: '9999px', background: '#eff6ff', color: '#1d4ed8', fontSize: '0.74rem', fontWeight: 700 }}>
-                      {roleBadgeLabel(m.role)}
-                    </span>
-                  </td>
-                  <td style={tdStyle}>
-                    {m.role === 'MESS_INCHARGE'
-                      ? 'Mess Menu & Upcoming Schedule'
-                      : m.assignedBuildingIds.length > 0
-                      ? `${m.assignedBuildingIds.length} Building(s)`
-                      : 'All Buildings (View)'}
-                  </td>
-                  <td style={tdStyle}>
-                    <span className={`status-badge ${m.isActive ? 'available' : 'maintenance'}`}>
-                      {m.isActive ? 'Active' : 'Disabled'}
-                    </span>
-                  </td>
-                  <td style={{ ...tdStyle, textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+              {/* Right 3-Column Form */}
+              <div style={{ flex: 1, minWidth: '280px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px' }}>
+                  <div>
+                    <label style={labelStyle}>First Name *</label>
+                    <input required value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="e.g. Rajesh" style={inputStyle} />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Last Name *</label>
+                    <input required value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="e.g. Kumar" style={inputStyle} />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Email Address *</label>
+                    <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="staff@greenview.com" style={inputStyle} />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Contact Number *</label>
+                    <input type="tel" required value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="+91 9876543210" style={inputStyle} />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Password *</label>
+                    <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #d1d5db', borderRadius: '8px', background: '#ffffff', paddingRight: '8px' }}>
+                      <input
+                        type={showCreatePassword ? 'text' : 'password'}
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="e.g. Staff@123"
+                        style={{ ...inputStyle, border: 'none', outline: 'none' }}
+                      />
                       <button
                         type="button"
-                        onClick={() => openStaffDetails(m)}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          padding: '5px 11px',
-                          borderRadius: '9999px',
-                          border: '1px solid #bfdbfe',
-                          background: '#eff6ff',
-                          color: '#1d4ed8',
-                          fontWeight: 600,
-                          fontSize: '0.74rem',
-                          cursor: 'pointer',
-                        }}
+                        onClick={() => setShowCreatePassword((v) => !v)}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', display: 'flex' }}
                       >
-                        <Eye size={13} /> View Details
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(m)}
-                        className="btn btn-secondary"
-                        style={{ padding: '5px 10px', fontSize: '0.74rem' }}
-                      >
-                        {m.isActive ? 'Disable' : 'Enable'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteStaff(m)}
-                        style={{ padding: '5px 10px', borderRadius: '8px', border: 'none', background: '#fef2f2', color: '#dc2626', fontWeight: 600, fontSize: '0.74rem', cursor: 'pointer' }}
-                      >
-                        Remove
+                        {showCreatePassword ? <EyeOff size={15} /> : <Eye size={15} />}
                       </button>
                     </div>
-                  </td>
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Role *</label>
+                    <select
+                      value={role}
+                      onChange={(e) => setRole(e.target.value as 'SUPERVISOR' | 'MESS_INCHARGE' | 'WARDEN')}
+                      style={inputStyle}
+                    >
+                      <option value="SUPERVISOR">Supervisor</option>
+                      <option value="WARDEN">Warden</option>
+                      <option value="MESS_INCHARGE">Mess Incharge</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Assign Buildings Tags + Access Scope Checkboxes */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px', alignItems: 'start' }}>
+                  {role !== 'MESS_INCHARGE' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <label style={labelStyle}>Assign Buildings</label>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '8px', borderRadius: '8px', border: '1px solid #d1d5db', background: '#ffffff', minHeight: '42px', alignItems: 'center' }}>
+                        {selectedBuildingIds.map((id) => {
+                          const b = buildings.find((x) => x.id === id);
+                          if (!b) return null;
+                          return (
+                            <span
+                              key={id}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                background: '#eff6ff',
+                                border: '1px solid #bfdbfe',
+                                color: '#1d4ed8',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                              }}
+                            >
+                              {b.name}
+                              <button
+                                type="button"
+                                onClick={() => toggleBuilding(id)}
+                                style={{ background: 'none', border: 'none', color: '#1d4ed8', cursor: 'pointer', padding: 0, display: 'flex' }}
+                              >
+                                <X size={12} />
+                              </button>
+                            </span>
+                          );
+                        })}
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) toggleBuilding(e.target.value);
+                          }}
+                          style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: '0.78rem', color: '#475569', flex: 1, minWidth: '140px' }}
+                        >
+                          <option value="">+ Add building...</option>
+                          {buildings
+                            .filter((b) => b.code !== 'MAIN-OFFICE' && !selectedBuildingIds.includes(b.id))
+                            .map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.name} ({b.code})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <label style={labelStyle}>Access Scope</label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', padding: '9px 4px', fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={accessScopes.manageData}
+                          onChange={(e) => setAccessScopes((s) => ({ ...s, manageData: e.target.checked }))}
+                        />
+                        Manage Data
+                      </label>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={accessScopes.viewReports}
+                          onChange={(e) => setAccessScopes((s) => ({ ...s, viewReports: e.target.checked }))}
+                        />
+                        View Reports
+                      </label>
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={accessScopes.handleComplaints}
+                          onChange={(e) => setAccessScopes((s) => ({ ...s, handleComplaints: e.target.checked }))}
+                        />
+                        Handle Complaints
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" disabled={saving} className="btn btn-primary" style={{ borderRadius: '9999px', padding: '10px 22px' }}>
+                <PlusCircle size={16} /> {saving ? 'Creating Account...' : 'Create Staff Account'}
+              </button>
+            </div>
+          </form>
+
+          {/* Staff Directory Card */}
+          <div style={{ ...cardStyle, overflowX: 'auto' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ fontWeight: 800, fontSize: '0.98rem', color: '#111827', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Users size={17} color="#1d4ed8" /> Staff Directory ({filteredStaff.length})
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '5px 10px' }}>
+                  <Search size={14} color="#64748b" />
+                  <input
+                    value={staffSearch}
+                    onChange={(e) => setStaffSearch(e.target.value)}
+                    placeholder="Search staff..."
+                    style={{ border: 'none', outline: 'none', background: 'transparent', fontSize: '0.8rem', width: '140px' }}
+                  />
+                </div>
+                <select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value as typeof roleFilter)}
+                  style={{ ...inputStyle, width: 'auto', padding: '6px 10px', fontSize: '0.8rem' }}
+                >
+                  <option value="ALL">All Roles</option>
+                  <option value="SUPERVISOR">Supervisor</option>
+                  <option value="WARDEN">Warden</option>
+                  <option value="MESS_INCHARGE">Mess Incharge</option>
+                </select>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                  style={{ ...inputStyle, width: 'auto', padding: '6px 10px', fontSize: '0.8rem' }}
+                >
+                  <option value="ALL">All Status</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="DISABLED">Disabled</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleExportStaffCsv}
+                  className="btn btn-secondary"
+                  style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                >
+                  <Download size={14} /> Export
+                </button>
+              </div>
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '820px' }}>
+              <thead>
+                <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                  <th style={thStyle}>Name</th>
+                  <th style={thStyle}>Email &amp; Contact</th>
+                  <th style={thStyle}>Role</th>
+                  <th style={thStyle}>Assigned Buildings</th>
+                  <th style={thStyle}>Status</th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>Actions</th>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody>
+                {loadingStaff ? (
+                  <tr>
+                    <td colSpan={6} style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+                      Loading staff accounts...
+                    </td>
+                  </tr>
+                ) : filteredStaff.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ padding: '28px', textAlign: 'center', color: '#6b7280' }}>
+                      No staff accounts match your filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStaff.map((m) => {
+                    const rColors = roleBadgeColors(m.role);
+                    const initials = `${m.firstName?.[0] || ''}${m.lastName?.[0] || ''}`.toUpperCase() || 'ST';
+                    const assignedNames =
+                      m.role === 'MESS_INCHARGE'
+                        ? 'Mess Module'
+                        : m.assignedBuildingIds.length > 0
+                          ? m.assignedBuildingIds
+                              .map((id) => buildings.find((b) => b.id === id)?.name)
+                              .filter(Boolean)
+                              .join(', ') || `${m.assignedBuildingIds.length} Building(s)`
+                          : 'All Buildings (View)';
+                    return (
+                      <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={tdStyle}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <div
+                              style={{
+                                width: '32px',
+                                height: '32px',
+                                borderRadius: '50%',
+                                background: '#eff6ff',
+                                color: '#1d4ed8',
+                                fontWeight: 700,
+                                fontSize: '0.74rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {initials}
+                            </div>
+                            <span style={{ fontWeight: 700, color: '#111827' }}>
+                              {m.firstName} {m.lastName}
+                            </span>
+                          </div>
+                        </td>
+                        <td style={tdStyle}>
+                          <div style={{ fontSize: '0.82rem', color: '#334155' }}>{m.email}</div>
+                          {m.phoneNumber && (
+                            <div style={{ fontSize: '0.74rem', color: '#1d4ed8', fontWeight: 600 }}>{m.phoneNumber}</div>
+                          )}
+                        </td>
+                        <td style={tdStyle}>
+                          <span style={{ padding: '4px 10px', borderRadius: '9999px', background: rColors.bg, color: rColors.color, fontSize: '0.74rem', fontWeight: 700 }}>
+                            {roleBadgeLabel(m.role)}
+                          </span>
+                        </td>
+                        <td style={{ ...tdStyle, fontSize: '0.8rem', color: '#334155' }}>{assignedNames}</td>
+                        <td style={tdStyle}>
+                          <span className={`status-badge ${m.isActive ? 'available' : 'maintenance'}`}>
+                            ● {m.isActive ? 'Active' : 'Disabled'}
+                          </span>
+                        </td>
+                        <td style={{ ...tdStyle, textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => openStaffDetails(m, false)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '5px 10px',
+                                borderRadius: '8px',
+                                border: '1px solid #bfdbfe',
+                                background: '#eff6ff',
+                                color: '#1d4ed8',
+                                fontWeight: 600,
+                                fontSize: '0.74rem',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Eye size={13} /> View
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openStaffDetails(m, true)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '5px 10px',
+                                borderRadius: '8px',
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#334155',
+                                fontWeight: 600,
+                                fontSize: '0.74rem',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Pencil size={12} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleActive(m)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '5px 10px',
+                                borderRadius: '8px',
+                                border: `1px solid ${m.isActive ? '#fecaca' : '#a7f3d0'}`,
+                                background: m.isActive ? '#fef2f2' : '#ecfdf5',
+                                color: m.isActive ? '#dc2626' : '#059669',
+                                fontWeight: 600,
+                                fontSize: '0.74rem',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {m.isActive ? 'Disable' : 'Enable'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteStaff(m)}
+                              title="Remove staff account"
+                              style={{
+                                padding: '5px 8px',
+                                borderRadius: '8px',
+                                border: '1px solid #fecaca',
+                                background: '#fef2f2',
+                                color: '#dc2626',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {settingsTab === 'roles' && (
+        <div style={{ ...cardStyle, padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#111827' }}>
+            Roles &amp; Permissions Matrix
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+            {[
+              {
+                title: 'System Administrator (ADMIN)',
+                color: '#1d4ed8',
+                perms: ['Full Buildings, Beds & Student Directory', 'Billing, Split Slips & Revenue Monitor', 'Student Portal Manager & Staff Accounts', 'Laundry Schedule & Pickup Status'],
+              },
+              {
+                title: 'Supervisor (SUPERVISOR)',
+                color: '#3730a3',
+                perms: ['Edit Weekly Mess Menu (Exclusive)', 'View Assigned Buildings & Students', 'Handle Complaints, Visitors & Leaves', 'Manage Laundry Pickup Status'],
+              },
+              {
+                title: 'Warden (WARDEN)',
+                color: '#7e22ce',
+                perms: ['View Assigned Buildings & Students', 'Handle Complaints, Visitors & Leaves', 'View Mess Menu & Laundry Requests'],
+              },
+              {
+                title: 'Mess Incharge (MESS_INCHARGE)',
+                color: '#c2410c',
+                perms: ['View Weekly Mess Menu & Meal Timings', 'Monitor Daily Upcoming Food Schedule'],
+              },
+            ].map((r) => (
+              <div key={r.title} style={{ padding: '16px', borderRadius: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ fontWeight: 800, fontSize: '0.88rem', color: r.color }}>{r.title}</div>
+                <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.78rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  {r.perms.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {settingsTab === 'notifications' && (
+        <div style={{ ...cardStyle, padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#111827' }}>
+            Notification Settings
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {[
+              { key: 'portalRequests', label: 'New Student Portal Access Requests', desc: 'Alert Admin when a new student completes payment and requests portal access' },
+              { key: 'laundryPickups', label: 'Student Laundry Pickup Requests', desc: 'Show live badge in Admin sidebar when students book laundry pickups' },
+              { key: 'overduePayments', label: 'Partially Paid & Due Reminders', desc: 'Highlight pending student balances on the Executive Dashboard' },
+              { key: 'messUpdates', label: 'Mess Menu Updates', desc: 'Notify portals when Supervisors update the weekly mess menu' },
+              { key: 'complaintAlerts', label: 'Maintenance & Complaint Alerts', desc: 'Alert wardens and supervisors on new student complaints' },
+            ].map((item) => {
+              const k = item.key as keyof typeof notifPrefs;
+              return (
+                <label
+                  key={item.key}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#111827' }}>{item.label}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{item.desc}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={notifPrefs[k]}
+                    onChange={(e) => setNotifPrefs((prev) => ({ ...prev, [k]: e.target.checked }))}
+                    style={{ width: '18px', height: '18px', accentColor: '#1d4ed8' }}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {settingsTab === 'audit' && (
+        <div style={{ ...cardStyle, padding: '22px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#111827' }}>
+            Staff &amp; Role Audit Logs
+          </div>
+          {staff.length === 0 ? (
+            <div style={{ fontSize: '0.84rem', color: '#64748b' }}>No staff account activity recorded yet.</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {staff.map((m) => (
+                <div key={m.id} style={{ padding: '10px 14px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '0.82rem' }}>
+                  <div>
+                    <strong>{m.firstName} {m.lastName}</strong> ({roleBadgeLabel(m.role)}) • {m.email}
+                  </div>
+                  <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                    Status: <strong>{m.isActive ? 'Active' : 'Disabled'}</strong>
+                    {m.createdAt ? ` • Created ${new Date(m.createdAt).toLocaleDateString()}` : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Staff Complete Details & Edit Modal */}
       {selectedStaff && (

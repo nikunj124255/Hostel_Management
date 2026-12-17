@@ -130,3 +130,4 @@ C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.API\obj\Debug\net8.0\HostelManagement.API.sourcelink.json
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.API\bin\Debug\net8.0\Data\laundry_schedule.json
 C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.API\bin\Debug\net8.0\Data\laundry_pickups.json
+C:\Users\Nishtha Mathur\OneDrive - UPES\Desktop\Green View\src\HostelManagement.API\bin\Debug\net8.0\Data\mess_menu_v2.json

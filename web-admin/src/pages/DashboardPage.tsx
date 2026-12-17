@@ -3,6 +3,7 @@ import { api } from '../services/api';
 import { OccupancyStats, BillingSummary } from '../types';
 import { Building2, CheckCircle2, AlertTriangle, Receipt, ArrowUpRight, Utensils, Clock, Calendar, Wallet, X, CreditCard, Phone } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { VacantBedsExplorer } from '../components/VacantBedsExplorer';
 
 interface MessScheduleResponse {
   serverDateTimeFormatted: string;
@@ -51,6 +52,7 @@ interface DashboardPageProps {
   billingSummary: BillingSummary | null;
   onNavigateTab: (tab: string) => void;
   onRefreshData?: () => void;
+  onNavigateToAllocation?: (buildingId: string) => void;
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
@@ -58,8 +60,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   billingSummary,
   onNavigateTab,
   onRefreshData,
+  onNavigateToAllocation,
 }) => {
   const { t } = useLanguage();
+  const [showVacantExplorer, setShowVacantExplorer] = useState(false);
   const [messSchedule, setMessSchedule] = useState<MessScheduleResponse | null>(null);
   const [invoices, setInvoices] = useState<PartialInvoiceItem[]>([]);
   const [studentContacts, setStudentContacts] = useState<
@@ -184,6 +188,40 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     }
   };
 
+  if (showVacantExplorer) {
+    return (
+      <VacantBedsExplorer
+        onBackToDashboard={() => setShowVacantExplorer(false)}
+        onRefreshDashboard={onRefreshData}
+        onNavigateToAllocation={(bldId) => {
+          setShowVacantExplorer(false);
+          if (onNavigateToAllocation) {
+            onNavigateToAllocation(bldId);
+          } else {
+            onNavigateTab('allocations');
+          }
+        }}
+      />
+    );
+  }
+
+  if (showVacantExplorer) {
+    return (
+      <VacantBedsExplorer
+        onBackToDashboard={() => setShowVacantExplorer(false)}
+        onRefreshDashboard={onRefreshData}
+        onNavigateToAllocation={(bldId) => {
+          setShowVacantExplorer(false);
+          if (onNavigateToAllocation) {
+            onNavigateToAllocation(bldId);
+          } else {
+            onNavigateTab('allocations');
+          }
+        }}
+      />
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -208,16 +246,32 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </span>
         </div>
 
-        <div className="glass-panel" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+        <button
+          type="button"
+          onClick={() => setShowVacantExplorer(true)}
+          className="glass-panel"
+          style={{
+            padding: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+            textAlign: 'left',
+            cursor: 'pointer',
+            border: '1.5px solid #a7f3d0',
+            background: 'linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', color: 'var(--text-secondary)' }}>
             <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{t('dash.vacantBeds')}</span>
             <CheckCircle2 size={20} color="#10b981" />
           </div>
           <span style={{ fontSize: '1.8rem', fontWeight: 800, color: '#059669' }}>
             {stats?.availableBeds || 0}
           </span>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Ready for student check-in</span>
-        </div>
+          <span style={{ fontSize: '0.75rem', color: '#047857', fontWeight: 600 }}>
+            Click to explore by building &amp; floor →
+          </span>
+        </button>
 
         <div className="glass-panel" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
@@ -360,7 +414,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             {messSchedule.todayMeals.map((meal) => {
               const isServing = meal.status === 'SERVING_NOW';
               const isUpcoming = meal.status === 'UPCOMING';
-              return (
+              if (showVacantExplorer) {
+    return (
+      <VacantBedsExplorer
+        onBackToDashboard={() => setShowVacantExplorer(false)}
+        onRefreshDashboard={onRefreshData}
+        onNavigateToAllocation={(bldId) => {
+          setShowVacantExplorer(false);
+          if (onNavigateToAllocation) {
+            onNavigateToAllocation(bldId);
+          } else {
+            onNavigateTab('allocations');
+          }
+        }}
+      />
+    );
+  }
+
+  return (
                 <div
                   key={meal.mealType}
                   style={{
@@ -437,7 +508,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 {partiallyPaidInvoices.map((inv) => {
                   const isCollecting = collectingInvoiceId === inv.id;
                   const contact = studentContacts[inv.studentId];
-                  return (
+                  if (showVacantExplorer) {
+    return (
+      <VacantBedsExplorer
+        onBackToDashboard={() => setShowVacantExplorer(false)}
+        onRefreshDashboard={onRefreshData}
+        onNavigateToAllocation={(bldId) => {
+          setShowVacantExplorer(false);
+          if (onNavigateToAllocation) {
+            onNavigateToAllocation(bldId);
+          } else {
+            onNavigateTab('allocations');
+          }
+        }}
+      />
+    );
+  }
+
+  return (
                     <div key={inv.id} style={{ border: '1px solid #fde68a', borderRadius: '12px', padding: '14px 16px', background: '#fffbeb', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                         <div>

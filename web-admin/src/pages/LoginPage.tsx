@@ -144,11 +144,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             >
               <Mail size={18} color="#6b7280" />
               <input
-                type="email"
+                type="text"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@greenview.com or student email"
+                placeholder="admin@greenview.com, student email, or GV ID"
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -280,7 +280,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   <button
                     key={st.studentCode}
                     type="button"
-                    onClick={() => handleQuickFill(st.email, 'Student@123456')}
+                    onClick={() => {
+                      const isDemoSeeded = st.studentCode === 'GV-2026-0001' || st.studentCode === 'GV-2026-0002';
+                      handleQuickFill(st.email, isDemoSeeded ? 'Student@123456' : '');
+                    }}
                     style={{
                       padding: '8px 10px',
                       borderRadius: '8px',

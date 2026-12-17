@@ -40,16 +40,50 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponseDto> LoginAsync(LoginRequestDto request)
     {
-        var user = await _userManager.FindByEmailAsync(request.Email);
-        if (user == null || !user.IsActive)
+        var identifier = (request.Email ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(identifier))
         {
-            throw new UnauthorizedAccessException("Invalid email or password");
+            throw new UnauthorizedAccessException("Email or Student ID is required");
+        }
+
+        var user = await _userManager.FindByEmailAsync(identifier);
+        if (user == null)
+        {
+            // Allow students to log in using their GV Student ID (e.g. GV-BOYS-B03-102-A)
+            var studentByCode = await _dbContext.Students
+                .FirstOrDefaultAsync(s => s.RollNumber.ToUpper() == identifier.ToUpperInvariant());
+            if (studentByCode != null)
+            {
+                user = await _userManager.FindByIdAsync(studentByCode.UserId.ToString());
+            }
+        }
+
+        if (user == null)
+        {
+            throw new UnauthorizedAccessException("Invalid email/ID or password");
+        }
+
+        if (user.UserRole == UserRole.STUDENT)
+        {
+            var student = await _dbContext.Students.FirstOrDefaultAsync(s => s.UserId == user.Id);
+            if (student == null || !string.Equals(student.PortalRequestStatus, "APPROVED", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UnauthorizedAccessException("Student Portal access is pending Admin approval or declined.");
+            }
+            if (!user.IsActive)
+            {
+                throw new UnauthorizedAccessException("Student Portal access is currently turned off by Admin.");
+            }
+        }
+        else if (!user.IsActive)
+        {
+            throw new UnauthorizedAccessException("Account is disabled. Please contact Administrator.");
         }
 
         var isPasswordValid = await _userManager.CheckPasswordAsync(user, request.Password);
         if (!isPasswordValid)
         {
-            throw new UnauthorizedAccessException("Invalid email or password");
+            throw new UnauthorizedAccessException("Invalid email/ID or password");
         }
 
         user.LastLoginAt = DateTime.UtcNow;

@@ -158,6 +158,22 @@ public class BedAllocationService : IBedAllocationService
             student.Status = StudentStatus.ACTIVE;
 
             var (sessionLabel, contractStart, contractEnd) = GetSessionDates(DateTime.UtcNow);
+            var contractType = (request.ContractType ?? "TEN_MONTH").Trim().ToUpperInvariant();
+            if (contractType == "MONTHLY")
+            {
+                var start = DateTime.UtcNow.Date;
+                sessionLabel = "Monthly Contract (1 Month)";
+                contractStart = start;
+                contractEnd = start.AddMonths(1);
+            }
+            else if (contractType == "CUSTOM")
+            {
+                var months = Math.Clamp(request.ContractMonths ?? 1, 1, 36);
+                var start = DateTime.UtcNow.Date;
+                sessionLabel = $"Custom Contract ({months} Month{(months > 1 ? "s" : "")})";
+                contractStart = start;
+                contractEnd = start.AddMonths(months);
+            }
             var assignment = new RoomAssignment
             {
                 BedId = bed.Id,

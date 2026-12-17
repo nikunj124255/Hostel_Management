@@ -1,0 +1,58 @@
+[
+  {
+    "DayNumber": 1,
+    "DayLabel": "Monday",
+    "Breakfast": "Plain Paratha, Aloo Bhaji, Tea \u0026 Milk, Achar, Chutney, Corn Flakes",
+    "Lunch": "Rajma Masala, Soya Saag Aloo, Roti, Salad, Raita, Plain Rice",
+    "EveningSnacks": "Veg Chowmein, Veg Lung Fung",
+    "Dinner": "Dal Panchmel, Salad, Gobhi Aloo, Rice, Roti"
+  },
+  {
+    "DayNumber": 2,
+    "DayLabel": "Tuesday",
+    "Breakfast": "Paneer Paratha, Chutneys, Curd, Achar, Tea, Milk, Bread, Butter, Corn Flakes",
+    "Lunch": "Vegetarian Biryani, Raita, Yellow Dal, Roti, Salad",
+    "EveningSnacks": "Samosa, Tea",
+    "Dinner": "Masoor Dal, Mix Veg, Rice, Roti, Salad, Jalebi"
+  },
+  {
+    "DayNumber": 3,
+    "DayLabel": "Wednesday",
+    "Breakfast": "Bread Omelette, Aloo Sandwich, Tomato Ketchup, Corn Flakes",
+    "Lunch": "Kadi Pakoda, Jeera Aloo, Rice, Roti",
+    "EveningSnacks": "Pasta White Sauce, Hot \u0026 Sour Soup",
+    "Dinner": "Mix Dal, Kadhai Paneer, Murg Curry, Rice, Roti"
+  },
+  {
+    "DayNumber": 4,
+    "DayLabel": "Thursday",
+    "Breakfast": "Idli with Sambhar, Tea, Milk, Tomato Chutney, Corn Flakes",
+    "Lunch": "Poori, Chole, Khata Meetha Kadu, Rice, Salad, Chanch",
+    "EveningSnacks": "Maggi, Tea",
+    "Dinner": "Aloo Bhujiya, Rice, Dal Makhani, Roti, Salad, Suji Halwa"
+  },
+  {
+    "DayNumber": 5,
+    "DayLabel": "Friday",
+    "Breakfast": "Aloo Paratha, Tea, Milk, Achar, Chutney, Corn Flakes",
+    "Lunch": "Mix Dal Tadka, Dum Aloo, Rice, Raita, Roti",
+    "EveningSnacks": "Bread Pakoda, Chutney, Tea",
+    "Dinner": "Egg Curry, Paneer Bhurji, Chana Malka Dal, Plain Rice, Roti"
+  },
+  {
+    "DayNumber": 6,
+    "DayLabel": "Saturday",
+    "Breakfast": "Methi Paratha, Curd, Tea, Milk, Achar, Corn Flakes",
+    "Lunch": "Rajasthani Dal, Arbi Aloo Masala, Jeera Pulao, Raita",
+    "EveningSnacks": "Vada Pav, Tea",
+    "Dinner": "Urad Dal Tadka, Lauki Kofta, Jeera Rice, Roti, Gulab Jamun"
+  },
+  {
+    "DayNumber": 7,
+    "DayLabel": "Sunday",
+    "Breakfast": "Poha Masala, Bread Butter, Chutney, Tea, Milk, Corn Flakes",
+    "Lunch": "Chole, Bhature, Rice, Raita, Salad, Masala Chanch",
+    "EveningSnacks": "French Fries, Tea",
+    "Dinner": "Chicken Lababdaar, Paneer Do Piyaza, Plain Rice, Roti, Salad"
+  }
+]

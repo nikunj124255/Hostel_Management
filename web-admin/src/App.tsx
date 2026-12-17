@@ -170,6 +170,11 @@ export function App() {
               billingSummary={billingSummary}
               onNavigateTab={setActiveTab}
               onRefreshData={fetchInitialData}
+              onNavigateToAllocation={(bldId) => {
+                setSelectedBuildingId(bldId);
+                setAllocationIntent({ buildingId: bldId, action: 'assign', nonce: Date.now() });
+                setActiveTab('allocations');
+              }}
             />
           )}
 
@@ -220,7 +225,7 @@ export function App() {
             <StudentPortalManagerPage buildings={buildings} onDecisionComplete={fetchInitialData} />
           )}
 
-          {activeTab === 'mess' && <MessMenuPage />}
+          {activeTab === 'mess' && <MessMenuPage readOnly={user.role !== 'SUPERVISOR'} />}
 
           {activeTab === 'laundry' && (
             <LaundryFacilityPage readOnly={user.role !== 'ADMIN'} onPickupsUpdated={fetchInitialData} />

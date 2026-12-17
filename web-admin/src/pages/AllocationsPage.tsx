@@ -117,6 +117,8 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
   const [withMess, setWithMess] = useState(true);
   const [rentAmount, setRentAmount] = useState('180000');
   const [wholeRoomSingleStudent, setWholeRoomSingleStudent] = useState(false);
+  const [contractType, setContractType] = useState<'TEN_MONTH' | 'MONTHLY' | 'CUSTOM'>('TEN_MONTH');
+  const [customMonths, setCustomMonths] = useState('3');
   const [remarks, setRemarks] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingMap, setLoadingMap] = useState(false);
@@ -467,34 +469,83 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
     }
   };
 
+  const getMessDelta = (mode: 'TEN_MONTH' | 'MONTHLY' | 'CUSTOM') => (mode === 'MONTHLY' ? 3000 : 30000);
+  const getAcDelta = (mode: 'TEN_MONTH' | 'MONTHLY' | 'CUSTOM') => (mode === 'MONTHLY' ? 2000 : 15000);
+
+  const computeRentForConfig = (
+    mode: 'TEN_MONTH' | 'MONTHLY' | 'CUSTOM',
+    wholeRoom: boolean,
+    messOn: boolean,
+    acOn: boolean,
+    base10MonthRent = 180000,
+    monthsCount = 3
+  ) => {
+    if (mode === 'MONTHLY') {
+      const baseMonthlyNoMess = 15000;
+      return (wholeRoom ? baseMonthlyNoMess * 2 : baseMonthlyNoMess) + (messOn ? 3000 : 0) + (acOn ? 2000 : 0);
+    }
+    if (mode === 'CUSTOM') {
+      const baseMonthlyNoMess = 15000;
+      const perMonth = (wholeRoom ? baseMonthlyNoMess * 2 : baseMonthlyNoMess) + (messOn ? 3000 : 0) + (acOn ? 2000 : 0);
+      return perMonth * Math.max(1, monthsCount);
+    }
+    const baseWithoutMess = Math.max(0, (base10MonthRent || 180000) - 30000);
+    return (wholeRoom ? baseWithoutMess * 2 : baseWithoutMess) + (messOn ? 30000 : 0) + (acOn ? 15000 : 0);
+  };
+
+  const handleContractTypeChange = (nextMode: 'TEN_MONTH' | 'MONTHLY' | 'CUSTOM') => {
+    setContractType(nextMode);
+    const monthsNum = Math.max(1, parseInt(customMonths || '3', 10) || 3);
+    const base10 = selectedBedsInfo[0]?.monthlyRent || 180000;
+    const computed = computeRentForConfig(nextMode, wholeRoomSingleStudent, withMess, withAc, base10, monthsNum);
+    setRentAmount(String(computed));
+    setBedStudents((prev) => {
+      const next = { ...prev };
+      for (const b of selectedBedsInfo) {
+        const existing = next[b.id];
+        if (existing) {
+          const bedComputed = computeRentForConfig(
+            nextMode,
+            false,
+            existing.withMess !== false,
+            existing.withAc,
+            b.monthlyRent || 180000,
+            monthsNum
+          );
+          next[b.id] = { ...existing, rentAmount: String(bedComputed) };
+        }
+      }
+      return next;
+    });
+  };
+
   const handleWholeRoomModeChange = (enableWholeRoom: boolean) => {
     setWholeRoomSingleStudent(enableWholeRoom);
     const baseBedRent = selectedBedsInfo[0]?.monthlyRent || 180000;
-    const baseWithoutMessAc = Math.max(0, baseBedRent - 30000);
-    if (enableWholeRoom) {
-      const wholeRent = baseWithoutMessAc * 2 + (withMess ? 30000 : 0) + (withAc ? 15000 : 0);
-      setRentAmount(String(wholeRent));
-    } else {
-      const singleRent = baseBedRent - (withMess ? 0 : 30000) + (withAc ? 15000 : 0);
-      setRentAmount(String(singleRent));
-    }
+    const monthsNum = Math.max(1, parseInt(customMonths || '3', 10) || 3);
+    setRentAmount(
+      String(computeRentForConfig(contractType, enableWholeRoom, withMess, withAc, baseBedRent, monthsNum))
+    );
   };
 
   const toggleSingleAc = () => {
     const nextAc = !withAc;
     setWithAc(nextAc);
-    const current = parseInt(rentAmount || '180000', 10);
-    setRentAmount(String(nextAc ? current + 15000 : Math.max(0, current - 15000)));
+    const delta = getAcDelta(contractType);
+    const current = parseInt(rentAmount || '0', 10) || 0;
+    setRentAmount(String(nextAc ? current + delta : Math.max(0, current - delta)));
   };
 
   const toggleSingleMess = () => {
     const nextMess = !withMess;
     setWithMess(nextMess);
-    const current = parseInt(rentAmount || '180000', 10);
-    setRentAmount(String(nextMess ? current + 30000 : Math.max(0, current - 30000)));
+    const delta = getMessDelta(contractType);
+    const current = parseInt(rentAmount || '0', 10) || 0;
+    setRentAmount(String(nextMess ? current + delta : Math.max(0, current - delta)));
   };
 
   const toggleBedAc = (targetBedId: string, baseRent: number) => {
+    const delta = getAcDelta(contractType);
     setBedStudents((prev) => {
       const existing = prev[targetBedId] || {
         studentId: '',
@@ -507,7 +558,7 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
         fatherPhone: '',
         motherName: '',
         motherPhone: '',
-        rentAmount: String(baseRent || 180000),
+        rentAmount: String(computeRentForConfig(contractType, false, true, false, baseRent, parseInt(customMonths || '3', 10) || 3)),
         withAc: false,
         withMess: true,
       };
@@ -518,13 +569,14 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
         [targetBedId]: {
           ...existing,
           withAc: nextAc,
-          rentAmount: String(nextAc ? current + 15000 : Math.max(0, current - 15000)),
+          rentAmount: String(nextAc ? current + delta : Math.max(0, current - delta)),
         },
       };
     });
   };
 
   const toggleBedMess = (targetBedId: string, baseRent: number) => {
+    const delta = getMessDelta(contractType);
     setBedStudents((prev) => {
       const existing = prev[targetBedId] || {
         studentId: '',
@@ -537,7 +589,7 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
         fatherPhone: '',
         motherName: '',
         motherPhone: '',
-        rentAmount: String(baseRent || 180000),
+        rentAmount: String(computeRentForConfig(contractType, false, true, false, baseRent, parseInt(customMonths || '3', 10) || 3)),
         withAc: false,
         withMess: true,
       };
@@ -548,7 +600,7 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
         [targetBedId]: {
           ...existing,
           withMess: nextMess,
-          rentAmount: String(nextMess ? current + 30000 : Math.max(0, current - 30000)),
+          rentAmount: String(nextMess ? current + delta : Math.max(0, current - delta)),
         },
       };
     });
@@ -614,7 +666,19 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
       if (selectedBedIds.length === 1 || (canBookWholeRoom && wholeRoomSingleStudent)) {
         const singleBedId = selectedBedIds[0];
         const additionalBedIds = canBookWholeRoom && wholeRoomSingleStudent ? selectedBedIds.slice(1) : [];
-        const optionNote = `${wholeRoomSingleStudent ? 'Whole Room (Both Beds), ' : ''}${withMess ? 'With Mess' : 'Without Mess'}, ${withAc ? 'With AC' : 'Non-AC'}`;
+        const monthsVal =
+          contractType === 'CUSTOM'
+            ? Math.max(1, parseInt(customMonths || '1', 10) || 1)
+            : contractType === 'MONTHLY'
+              ? 1
+              : 10;
+        const contractLabel =
+          contractType === 'MONTHLY'
+            ? 'Monthly Contract'
+            : contractType === 'CUSTOM'
+              ? `Custom Contract (${monthsVal} Months)`
+              : '10-Month Contract';
+        const optionNote = `${contractLabel}, ${wholeRoomSingleStudent ? 'Whole Room (Both Beds), ' : ''}${withMess ? 'With Mess' : 'Without Mess'}, ${withAc ? 'With AC' : 'Non-AC'}`;
         const payload =
           studentMode === 'new'
             ? {
@@ -634,6 +698,8 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                 photoUrl: studentPhotoUrl,
                 course: course || null,
                 additionalBedIds,
+                contractType,
+                contractMonths: monthsVal,
               }
             : {
                 bedId: singleBedId,
@@ -641,6 +707,8 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                 monthlyRentAmount: parseFloat(rentAmount),
                 remarks: remarks || optionNote,
                 additionalBedIds,
+                contractType,
+                contractMonths: monthsVal,
               };
 
         const res = await api.post('/allocations/assign', payload);
@@ -669,7 +737,19 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
             withAc: false,
             withMess: true,
           };
-          const optionNote = `${entry.withMess !== false ? 'With Mess' : 'Without Mess'}, ${entry.withAc ? 'With AC' : 'Non-AC'}`;
+          const monthsVal =
+            contractType === 'CUSTOM'
+              ? Math.max(1, parseInt(customMonths || '1', 10) || 1)
+              : contractType === 'MONTHLY'
+                ? 1
+                : 10;
+          const contractLabel =
+            contractType === 'MONTHLY'
+              ? 'Monthly Contract'
+              : contractType === 'CUSTOM'
+                ? `Custom Contract (${monthsVal} Months)`
+                : '10-Month Contract';
+          const optionNote = `${contractLabel}, ${entry.withMess !== false ? 'With Mess' : 'Without Mess'}, ${entry.withAc ? 'With AC' : 'Non-AC'}`;
           const payload =
             studentMode === 'new'
               ? {
@@ -687,12 +767,16 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                   motherName: entry.motherName,
                   motherPhone: entry.motherPhone,
                   course: course || null,
+                  contractType,
+                  contractMonths: monthsVal,
                 }
               : {
                   bedId: targetBedId,
                   studentId: entry.studentId,
                   monthlyRentAmount: parseFloat(entry.rentAmount || rentAmount || '180000'),
                   remarks: remarks || optionNote,
+                  contractType,
+                  contractMonths: monthsVal,
                 };
 
           const res = await api.post('/allocations/assign', payload);
@@ -1708,6 +1792,89 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                     </div>
                   </div>
 
+                  {/* Contract Plan Selector: 10-Month / Monthly-Wise / Custom */}
+                  <div
+                    style={{
+                      padding: '12px',
+                      borderRadius: '10px',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1e3a8a' }}>
+                        Contract Type
+                      </span>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {(
+                          [
+                            { id: 'TEN_MONTH', label: '10-Month Contract (₹1,80,000)' },
+                            { id: 'MONTHLY', label: 'Monthly-Wise (₹18,000/mo)' },
+                            { id: 'CUSTOM', label: 'Custom Contract' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleContractTypeChange(opt.id)}
+                            style={{
+                              padding: '5px 11px',
+                              borderRadius: '7px',
+                              border: `1px solid ${contractType === opt.id ? '#1d4ed8' : '#cbd5e1'}`,
+                              background: contractType === opt.id ? '#1d4ed8' : '#ffffff',
+                              color: contractType === opt.id ? '#ffffff' : '#334155',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {contractType === 'CUSTOM' && (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', paddingTop: '4px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#374151' }}>
+                            Custom Duration (Months) *
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={36}
+                            required
+                            value={customMonths}
+                            onChange={(e) => {
+                              setCustomMonths(e.target.value);
+                              const m = Math.max(1, parseInt(e.target.value || '1', 10) || 1);
+                              const suggested = computeRentForConfig('CUSTOM', wholeRoomSingleStudent, withMess, withAc, 180000, m);
+                              setRentAmount(String(suggested));
+                            }}
+                            style={inputStyle}
+                          />
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#374151' }}>
+                            Manual Contract Price (₹) *
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            required
+                            value={rentAmount}
+                            onChange={(e) => setRentAmount(e.target.value)}
+                            style={{ ...inputStyle, fontWeight: 700 }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {canBookWholeRoom && (
                     <div
                       style={{
@@ -2115,7 +2282,19 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
 
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '8px 12px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                         <span style={{ fontSize: '0.76rem', color: '#475569' }}>
-                          Base: <strong>₹1,80,000/bed</strong> (incl. <strong>₹30,000</strong> Mess) • Optional AC: <strong>+₹15,000/bed</strong>
+                          {contractType === 'MONTHLY' ? (
+                            <>
+                              Monthly Base: <strong>₹18,000/mo</strong> (incl. <strong>₹3,000</strong> Mess) • Optional AC: <strong>+₹2,000/mo</strong>
+                            </>
+                          ) : contractType === 'CUSTOM' ? (
+                            <>
+                              Custom Contract: <strong>{customMonths || 1} Month(s)</strong> • Manual Price Editable
+                            </>
+                          ) : (
+                            <>
+                              Base: <strong>₹1,80,000/bed</strong> (incl. <strong>₹30,000</strong> Mess) • Optional AC: <strong>+₹15,000/bed</strong>
+                            </>
+                          )}
                         </span>
                         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                           <button
@@ -2132,7 +2311,9 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                               cursor: 'pointer',
                             }}
                           >
-                            {withMess ? '✓ With Mess (₹30,000)' : 'Without Mess (-₹30,000)'}
+                            {withMess
+                              ? `✓ With Mess (${contractType === 'MONTHLY' ? '₹3,000/mo' : '₹30,000'})`
+                              : `Without Mess (-${contractType === 'MONTHLY' ? '₹3,000/mo' : '₹30,000'})`}
                           </button>
                           <button
                             type="button"
@@ -2148,7 +2329,9 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                               cursor: 'pointer',
                             }}
                           >
-                            {withAc ? '✓ With AC (+₹15,000)' : '+ Add AC (+₹15,000)'}
+                            {withAc
+                              ? `✓ With AC (+${contractType === 'MONTHLY' ? '₹2,000/mo' : '₹15,000'})`
+                              : `+ Add AC (+${contractType === 'MONTHLY' ? '₹2,000/mo' : '₹15,000'})`}
                           </button>
                         </div>
                       </div>
@@ -2232,7 +2415,19 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '8px 12px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                         <span style={{ fontSize: '0.76rem', color: '#475569' }}>
-                          Base: <strong>₹1,80,000/bed</strong> (incl. <strong>₹30,000</strong> Mess) • Optional AC: <strong>+₹15,000/bed</strong>
+                          {contractType === 'MONTHLY' ? (
+                            <>
+                              Monthly Base: <strong>₹18,000/mo</strong> (incl. <strong>₹3,000</strong> Mess) • Optional AC: <strong>+₹2,000/mo</strong>
+                            </>
+                          ) : contractType === 'CUSTOM' ? (
+                            <>
+                              Custom Contract: <strong>{customMonths || 1} Month(s)</strong> • Manual Price Editable
+                            </>
+                          ) : (
+                            <>
+                              Base: <strong>₹1,80,000/bed</strong> (incl. <strong>₹30,000</strong> Mess) • Optional AC: <strong>+₹15,000/bed</strong>
+                            </>
+                          )}
                         </span>
                         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                           <button
@@ -2249,7 +2444,9 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                               cursor: 'pointer',
                             }}
                           >
-                            {withMess ? '✓ With Mess (₹30,000)' : 'Without Mess (-₹30,000)'}
+                            {withMess
+                              ? `✓ With Mess (${contractType === 'MONTHLY' ? '₹3,000/mo' : '₹30,000'})`
+                              : `Without Mess (-${contractType === 'MONTHLY' ? '₹3,000/mo' : '₹30,000'})`}
                           </button>
                           <button
                             type="button"
@@ -2265,7 +2462,9 @@ export const AllocationsPage: React.FC<AllocationsPageProps> = ({ buildings, ini
                               cursor: 'pointer',
                             }}
                           >
-                            {withAc ? '✓ With AC (+₹15,000)' : '+ Add AC (+₹15,000)'}
+                            {withAc
+                              ? `✓ With AC (+${contractType === 'MONTHLY' ? '₹2,000/mo' : '₹15,000'})`
+                              : `+ Add AC (+${contractType === 'MONTHLY' ? '₹2,000/mo' : '₹15,000'})`}
                           </button>
                         </div>
                       </div>

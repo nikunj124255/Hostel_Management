@@ -92,7 +92,7 @@ public class AuthController : ControllerBase
         foreach (var s in students)
         {
             var u = await _userManager.FindByIdAsync(s.UserId.ToString());
-            if (u == null || !u.IsActive) continue;
+            if (u == null || !u.IsActive || !string.Equals(s.PortalRequestStatus, "APPROVED", StringComparison.OrdinalIgnoreCase)) continue;
             list.Add(new
             {
                 studentCode = s.RollNumber,
